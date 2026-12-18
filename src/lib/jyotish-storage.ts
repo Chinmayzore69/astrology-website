@@ -1,11 +1,10 @@
 /**
- * Strict multi-user isolated persistence for Jyotish birth details,
- * saved Astrology Jyotish Reports, and Jyotishi chat history.
+ * Shared Vedic Jyotish domain types and per-user isolated storage helpers.
  *
- * SECURITY / PRIVACY INVARIANT:
- * - Data is NEVER stored under a generic global key.
- * - Every account's data lives exclusively under `jyotish_data_${normalizedUserKey}`.
- * - Reading or writing always requires a valid user identifier (email or id).
+ * When Supabase is connected, logged-in users' reports and chat history are
+ * stored in the `reports` and `chat_messages` tables scoped strictly to `user_id`.
+ * These local helpers keep the user-keyed isolation utility clean without any
+ * Western numerology fields or global shared keys.
  */
 
 export interface BirthDetails {
@@ -21,10 +20,6 @@ export interface SavedJyotishReport {
   createdAt: string;
   birthDetails: BirthDetails;
   reportText: string;
-  numerology?: {
-    lifePath: number;
-    birthNumber: number;
-  } | null;
 }
 
 export interface ChatMessage {
@@ -60,9 +55,6 @@ function normalizeUserKey(identifier: string): string {
   return cleaned;
 }
 
-/**
- * Returns the strict per-user localStorage key (never global/shared).
- */
 export function getUserStorageKey(userEmailOrId: string): string {
   return `${KEY_PREFIX}${normalizeUserKey(userEmailOrId)}`;
 }
@@ -104,7 +96,6 @@ export function loadUserJyotishData(userEmailOrId: string | null | undefined): U
     const raw = storage.getItem(getUserStorageKey(normalized));
     if (!raw) return createEmptyUserData(normalized);
     const parsed = JSON.parse(raw) as Partial<UserJyotishData>;
-    // Double-check ownership inside the record itself so mismatched payloads never leak.
     if (parsed.userKey && parsed.userKey !== normalized) {
       return createEmptyUserData(normalized);
     }
@@ -152,10 +143,7 @@ export function saveReportForUser(
   return saveUserJyotishData(userEmailOrId, next);
 }
 
-export function deleteReportForUser(
-  userEmailOrId: string,
-  reportId: string,
-): UserJyotishData {
+export function deleteReportForUser(userEmailOrId: string, reportId: string): UserJyotishData {
   const current = loadUserJyotishData(userEmailOrId);
   const next: UserJyotishData = {
     ...current,
@@ -177,10 +165,7 @@ export function upsertChatForUser(
   return saveUserJyotishData(userEmailOrId, next);
 }
 
-export function deleteChatForUser(
-  userEmailOrId: string,
-  chatId: string,
-): UserJyotishData {
+export function deleteChatForUser(userEmailOrId: string, chatId: string): UserJyotishData {
   const current = loadUserJyotishData(userEmailOrId);
   const next: UserJyotishData = {
     ...current,

@@ -82,10 +82,11 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { title: "Kundli AI — Your cosmic journey" },
       {
         name: "description",
-        content: "Explore Vedic traditions, numerology, and your own path with Kundli AI.",
+        content:
+          "Explore authentic Vedic Jyotish, Janma Rashi, Nakshatra, and Vimshottari Dasha with Kundli AI.",
       },
       { property: "og:title", content: "Kundli AI — Your cosmic journey" },
-      { property: "og:description", content: "Ancient wisdom meets a new perspective." },
+      { property: "og:description", content: "Ancient Vedic wisdom meets a new perspective." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
     ],

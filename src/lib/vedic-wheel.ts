@@ -17,3 +17,14 @@ export const rashis = [
 export function angularDelta(previous: number, current: number) {
   return ((current - previous + 540) % 360) - 180;
 }
+
+// Normalized radius matching the inner edge of the 12-Rashi band (r=185/300 inside the 92% disc).
+export const SPIN_RING_THRESHOLD = 0.54;
+
+export function isSpinRingPoint(radiusNorm: number, threshold = SPIN_RING_THRESHOLD) {
+  return radiusNorm >= threshold;
+}
+
+export function clampSpinSpeed(speed: number, limit = 220) {
+  return Math.max(-limit, Math.min(limit, speed));
+}

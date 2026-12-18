@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, Orbit, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -13,7 +12,6 @@ import { useAuth } from "@/contexts/AuthContext";
 import {
   PASSWORD_MIN_LENGTH,
   validateEmail,
-  validateIdentifier,
   validateName,
   validatePassword,
 } from "@/lib/auth";
@@ -24,25 +22,11 @@ interface AuthDialogProps {
   open: boolean;
   mode: AuthMode;
   onOpenChange: (open: boolean) => void;
-  /** Switch between login and signup (e.g. from the toggle tab). */
   onModeChange: (mode: AuthMode) => void;
-  /** Optional friendly notice shown above the tabs (e.g. login required for Jyotishi). */
   notice?: string;
-  /** Called immediately after a user signs up or logs in successfully. */
   onAuthSuccess?: () => void;
 }
 
-/**
- * A single dialog that hosts both the Log In and Create Account flows.
- *
- * - Tabs at the top switch between the two forms.
- * - All fields are validated before submit with clear inline errors.
- * - Password fields include a show/hide eye toggle.
- * - "Remember Me" controls whether the session survives a browser restart
- *   (localStorage) or only the current tab (sessionStorage).
- * - "Continue with Google" is wired to the auth service's Google placeholder
- *   so it can be swapped for a real OAuth call without touching the UI.
- */
 export function AuthDialog({
   open,
   mode,
@@ -51,15 +35,14 @@ export function AuthDialog({
   notice,
   onAuthSuccess,
 }: AuthDialogProps) {
-  const { signIn, signUp, signInWithGoogle } = useAuth();
+  const { signIn, signUp, signInWithGoogle, resetPassword } = useAuth();
   const returnFocus = useRef<HTMLElement | null>(null);
 
-  // Shared state
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
-  // Sign-up fields
   const [name, setName] = useState("");
   const [signupEmail, setSignupEmail] = useState("");
   const [signupPassword, setSignupPassword] = useState("");
@@ -69,19 +52,17 @@ export function AuthDialog({
     password?: string;
   }>({});
 
-  // Login fields
-  const [identifier, setIdentifier] = useState("");
+  const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
-  const [remember, setRemember] = useState(true);
-  const [loginErrors, setLoginErrors] = useState<{ identifier?: string; password?: string }>({});
+  const [loginErrors, setLoginErrors] = useState<{ email?: string; password?: string }>({});
 
-  // Forgot-password micro-view
   const [forgotOpen, setForgotOpen] = useState(false);
+  const [forgotEmail, setForgotEmail] = useState("");
 
-  // Reset transient state whenever the dialog opens.
   useEffect(() => {
     if (open) {
       setServerError("");
+      setStatusMessage("");
       setSubmitting(false);
       setShowPassword(false);
       setForgotOpen(false);
@@ -92,10 +73,10 @@ export function AuthDialog({
 
   const close = () => onOpenChange(false);
 
-  // ── Sign-up submit ──────────────────────────────────────────────────────
   const handleSignUp = async (event: FormEvent) => {
     event.preventDefault();
     setServerError("");
+    setStatusMessage("");
 
     const nameErr = validateName(name);
     const emailErr = validateEmail(signupEmail);
@@ -109,7 +90,13 @@ export function AuthDialog({
 
     setSubmitting(true);
     try {
-      await signUp(name, signupEmail, signupPassword, remember);
+      const result = await signUp(name, signupEmail, signupPassword);
+      if (result.needsEmailConfirmation) {
+        setStatusMessage(
+          "Account created! Please check your email inbox to confirm your address before signing in.",
+        );
+        return;
+      }
       close();
       onAuthSuccess?.();
     } catch (err) {
@@ -121,22 +108,22 @@ export function AuthDialog({
     }
   };
 
-  // ── Login submit ────────────────────────────────────────────────────────
   const handleLogin = async (event: FormEvent) => {
     event.preventDefault();
     setServerError("");
+    setStatusMessage("");
 
-    const idErr = validateIdentifier(identifier);
+    const emailErr = validateEmail(loginEmail);
     const pwErr = validatePassword(loginPassword);
-    const errors: { identifier?: string; password?: string } = {};
-    if (idErr) errors.identifier = idErr;
+    const errors: { email?: string; password?: string } = {};
+    if (emailErr) errors.email = emailErr;
     if (pwErr) errors.password = pwErr;
     setLoginErrors(errors);
-    if (idErr || pwErr) return;
+    if (emailErr || pwErr) return;
 
     setSubmitting(true);
     try {
-      await signIn(identifier, loginPassword, remember);
+      await signIn(loginEmail, loginPassword);
       close();
       onAuthSuccess?.();
     } catch (err) {
@@ -148,16 +135,38 @@ export function AuthDialog({
     }
   };
 
-  // ── Google (placeholder) ────────────────────────────────────────────────
+  const handleForgotSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    setServerError("");
+    setStatusMessage("");
+    const emailErr = validateEmail(forgotEmail);
+    if (emailErr) {
+      setServerError(emailErr);
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await resetPassword(forgotEmail);
+      setStatusMessage("Password reset link sent. Please check your email inbox.");
+    } catch (err) {
+      setServerError(
+        err instanceof Error ? err.message : "Could not send password reset email.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleGoogle = async () => {
     setServerError("");
+    setStatusMessage("");
     setSubmitting(true);
     try {
       await signInWithGoogle();
-      close();
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : "Google sign-in is unavailable right now.");
-    } finally {
+      setServerError(
+        err instanceof Error ? err.message : "Google sign-in is unavailable right now.",
+      );
       setSubmitting(false);
     }
   };
@@ -188,49 +197,60 @@ export function AuthDialog({
           </DialogTitle>
           <DialogDescription>
             {forgotOpen
-              ? "Enter your email and we'll send you a link to reset your password."
+              ? "Enter your email and we will send you a password reset link."
               : mode === "login"
-                ? "Sign in to continue your journey."
-                : "Create an account to save your reports and conversations."}
+                ? "Sign in with Supabase Auth to access your saved Jyotish reports and chat history."
+                : "Create an account to save your Astrology Jyotish Reports and Jyotishi conversations."}
           </DialogDescription>
         </DialogHeader>
 
-        {/* Forgot password view */}
         {forgotOpen ? (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              // Placeholder: real provider call goes here.
-              setServerError(
-                "Password reset will be available once your authentication provider is connected.",
-              );
-            }}
-            className="space-y-4"
-          >
+          <form onSubmit={handleForgotSubmit} noValidate className="space-y-4">
             <label className="form-field" htmlFor="forgot-email">
               Email *
               <input
                 id="forgot-email"
                 type="email"
                 autoComplete="email"
+                value={forgotEmail}
+                onChange={(e) => setForgotEmail(e.target.value)}
                 placeholder="you@example.com"
               />
             </label>
+            {statusMessage && (
+              <p className="auth-notice" role="status">
+                {statusMessage}
+              </p>
+            )}
             {serverError && (
               <p className="form-error" role="alert">
                 {serverError}
               </p>
             )}
-            <Button variant="cosmic" size="hero" className="w-full" type="submit">
-              Send reset link <ArrowRight />
+            <Button
+              variant="cosmic"
+              size="hero"
+              className="w-full"
+              type="submit"
+              disabled={submitting}
+            >
+              {submitting ? "Sending link…" : "Send reset link"} <ArrowRight />
             </Button>
-            <Button variant="nav" className="w-full" onClick={() => setForgotOpen(false)}>
+            <Button
+              variant="nav"
+              type="button"
+              className="w-full"
+              onClick={() => {
+                setForgotOpen(false);
+                setServerError("");
+                setStatusMessage("");
+              }}
+            >
               Back to sign in
             </Button>
           </form>
         ) : (
           <>
-            {/* Tabs */}
             <div className="auth-tabs" role="tablist" aria-label="Authentication">
               <button
                 role="tab"
@@ -252,21 +272,24 @@ export function AuthDialog({
               </button>
             </div>
 
-            {/* Contextual notice (e.g. consulting Jyotishi requires login) */}
             {notice && (
               <p className="auth-notice" role="status">
                 {notice}
               </p>
             )}
 
-            {/* Server/global error */}
+            {statusMessage && (
+              <p className="auth-notice" role="status">
+                {statusMessage}
+              </p>
+            )}
+
             {serverError && (
               <p className="form-error" role="alert">
                 {serverError}
               </p>
             )}
 
-            {/* Sign-up form */}
             {mode === "signup" && (
               <form onSubmit={handleSignUp} noValidate className="space-y-1">
                 <label className="form-field" htmlFor="signup-name">
@@ -280,9 +303,7 @@ export function AuthDialog({
                     maxLength={100}
                     aria-invalid={!!signupErrors.name}
                   />
-                  {signupErrors.name && (
-                    <span className="form-error">{signupErrors.name}</span>
-                  )}
+                  {signupErrors.name && <span className="form-error">{signupErrors.name}</span>}
                 </label>
 
                 <label className="form-field" htmlFor="signup-email">
@@ -296,9 +317,7 @@ export function AuthDialog({
                     placeholder="you@example.com"
                     aria-invalid={!!signupErrors.email}
                   />
-                  {signupErrors.email && (
-                    <span className="form-error">{signupErrors.email}</span>
-                  )}
+                  {signupErrors.email && <span className="form-error">{signupErrors.email}</span>}
                 </label>
 
                 <div className="form-field">
@@ -331,16 +350,10 @@ export function AuthDialog({
                   )}
                 </div>
 
-                {/* Remember-me applies to sign-up too */}
-                <label className="auth-remember">
-                  <Checkbox checked={remember} onCheckedChange={(c) => setRemember(!!c)} />
-                  <span>Remember me on this device</span>
-                </label>
-
                 <Button
                   variant="cosmic"
                   size="hero"
-                  className="w-full"
+                  className="mt-3 w-full"
                   type="submit"
                   disabled={submitting}
                 >
@@ -365,27 +378,26 @@ export function AuthDialog({
 
                 <p className="modal-note mt-4 flex items-start gap-2">
                   <ShieldCheck className="mt-1 size-4 shrink-0" />
-                  Your password is hashed before storage. We never store plain-text passwords.
+                  Protected by Supabase Auth. Your reports and chat history are scoped exclusively
+                  to your account.
                 </p>
               </form>
             )}
 
-            {/* Login form */}
             {mode === "login" && (
               <form onSubmit={handleLogin} noValidate className="space-y-1">
-                <label className="form-field" htmlFor="login-identifier">
-                  Email or Username *
+                <label className="form-field" htmlFor="login-email">
+                  Email *
                   <input
-                    id="login-identifier"
-                    autoComplete="username"
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder="you@example.com or your username"
-                    aria-invalid={!!loginErrors.identifier}
+                    id="login-email"
+                    type="email"
+                    autoComplete="email"
+                    value={loginEmail}
+                    onChange={(e) => setLoginEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    aria-invalid={!!loginErrors.email}
                   />
-                  {loginErrors.identifier && (
-                    <span className="form-error">{loginErrors.identifier}</span>
-                  )}
+                  {loginErrors.email && <span className="form-error">{loginErrors.email}</span>}
                 </label>
 
                 <div className="form-field">
@@ -414,15 +426,16 @@ export function AuthDialog({
                   )}
                 </div>
 
-                <div className="auth-row">
-                  <label className="auth-remember">
-                    <Checkbox checked={remember} onCheckedChange={(c) => setRemember(!!c)} />
-                    <span>Remember me</span>
-                  </label>
+                <div className="auth-row justify-end">
                   <button
                     type="button"
                     className="auth-link"
-                    onClick={() => setForgotOpen(true)}
+                    onClick={() => {
+                      setForgotOpen(true);
+                      setForgotEmail(loginEmail);
+                      setServerError("");
+                      setStatusMessage("");
+                    }}
                   >
                     Forgot Password?
                   </button>
@@ -456,8 +469,8 @@ export function AuthDialog({
 
                 <p className="modal-note mt-4 flex items-start gap-2">
                   <LockKeyhole className="mt-1 size-4 shrink-0" />
-                  Your session is stored securely. Uncheck "Remember me" to sign out when you close
-                  this tab.
+                  Signing out immediately clears your active reports and chat messages from this
+                  screen.
                 </p>
               </form>
             )}
@@ -468,7 +481,6 @@ export function AuthDialog({
   );
 }
 
-/** Inline Google "G" mark so we don't depend on an external image. */
 function GoogleIcon() {
   return (
     <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">

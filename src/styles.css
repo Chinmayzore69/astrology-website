@@ -204,112 +204,251 @@
 }
 .vedic-wheel-scene {
   position: absolute;
-  width: min(51%, 680px);
-  right: max(8px, calc((100% - 1320px) / 2));
+  width: min(50%, 620px);
+  right: max(12px, calc((100% - 1300px) / 2));
   top: 50%;
   transform: translateY(-50%);
   z-index: 1;
 }
-.vedic-wheel {
-  display: block;
+.wheel-3d-stage {
+  position: relative;
   width: 100%;
   aspect-ratio: 1;
-  overflow: visible;
+  perspective: 1200px;
   touch-action: none;
   cursor: grab;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  display: grid;
+  place-items: center;
 }
-.vedic-wheel[data-dragging="true"] {
+.wheel-3d-stage[data-hover-zone="spin"] .wheel-outer-rim,
+.wheel-3d-stage[data-drag-mode="spin"] .wheel-outer-rim {
+  filter: drop-shadow(0 0 11px rgba(255, 124, 229, 0.92))
+    drop-shadow(0 0 22px rgba(232, 78, 255, 0.72));
+}
+.wheel-3d-stage[data-dragging="true"] {
   cursor: grabbing;
 }
+.wheel-motion[aria-pressed="true"] {
+  color: #ff9ce9;
+  background: rgba(232, 78, 255, 0.16);
+  border-color: rgba(255, 124, 229, 0.45);
+}
+.wheel-reset-btn {
+  height: 28px;
+  padding-inline: 8px;
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.wheel-medallion-pivot {
+  position: relative;
+  width: 92%;
+  height: 92%;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+.wheel-back-glow {
+  position: absolute;
+  inset: -6%;
+  border-radius: 50%;
+  transform: translateZ(-26px);
+  background: radial-gradient(
+    circle,
+    rgba(232, 78, 255, 0.34) 0%,
+    rgba(168, 107, 255, 0.28) 42%,
+    rgba(255, 106, 213, 0.16) 64%,
+    transparent 76%
+  );
+  filter: blur(22px);
+  pointer-events: none;
+}
+/* Thick solid metallic depth rings */
+.wheel-depth-slice {
+  position: absolute;
+  inset: 1%;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #2c1359 0%, #160933 48%, #070214 100%);
+  border: 2px solid rgba(154, 92, 255, 0.58);
+  box-shadow:
+    inset 0 0 18px rgba(0, 0, 0, 0.85),
+    0 0 8px rgba(176, 108, 255, 0.3);
+  pointer-events: none;
+}
+.wheel-depth-slice.is-bevel {
+  border-color: rgba(255, 124, 229, 0.82);
+  box-shadow:
+    0 0 12px rgba(255, 124, 229, 0.45),
+    inset 0 0 12px rgba(176, 124, 255, 0.24);
+}
+.wheel-depth-slice.is-mid-neon {
+  border-color: rgba(232, 78, 255, 0.88);
+  box-shadow:
+    0 0 16px rgba(232, 78, 255, 0.58),
+    0 0 28px rgba(168, 107, 255, 0.42);
+}
+.wheel-face {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  transform-style: preserve-3d;
+  filter: drop-shadow(0 0 18px rgba(232, 78, 255, 0.32))
+    drop-shadow(0 0 34px rgba(168, 107, 255, 0.22));
+}
+.wheel-face-front {
+  transform: translateZ(17px);
+}
+.wheel-face-back {
+  transform: rotateY(180deg) translateZ(17px);
+}
+.vedic-wheel-svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
 .wheel-rotor {
-  filter: var(--wheel-glow);
+  filter: drop-shadow(0 0 3px rgba(196, 102, 255, 0.52));
 }
-.wheel-ring,
-.wheel-ring-gold,
-.wheel-petal,
-.wheel-sacred,
-.wheel-tick {
+.wheel-outer-rim {
+  filter: drop-shadow(0 0 7px rgba(255, 124, 229, 0.65))
+    drop-shadow(0 0 14px rgba(168, 107, 255, 0.45));
+}
+.wheel-ring-pink,
+.wheel-ring-violet,
+.wheel-ring-magenta,
+.wheel-petal-neon,
+.wheel-sacred-violet,
+.wheel-sacred-magenta,
+.wheel-divider {
   fill: none;
-  stroke: var(--primary);
-  stroke-width: 0.8;
 }
-.wheel-ring {
-  stroke: var(--wheel-violet);
-  stroke-width: 1.1;
+.wheel-ring-pink {
+  stroke: #ff7ce5;
+  stroke-width: 1.4;
+  filter: drop-shadow(0 0 5px rgba(255, 124, 229, 0.68));
 }
-.wheel-ring-gold {
-  stroke: var(--cyan);
+.wheel-ring-violet {
+  stroke: #b07cff;
+  stroke-width: 1.15;
+  opacity: 0.92;
+  filter: drop-shadow(0 0 4px rgba(176, 124, 255, 0.62));
+}
+.wheel-ring-magenta {
+  stroke: #e84eff;
+  stroke-width: 1.15;
   opacity: 0.9;
+  filter: drop-shadow(0 0 5px rgba(232, 78, 255, 0.62));
+}
+.wheel-divider {
+  stroke: rgba(176, 124, 255, 0.68);
+  stroke-width: 1;
+}
+.wheel-petal-neon {
+  stroke: #ff7ce5;
+  opacity: 0.56;
+  stroke-width: 0.9;
+  filter: drop-shadow(0 0 3px rgba(255, 124, 229, 0.48));
+}
+.wheel-sacred-violet {
+  stroke: #b07cff;
   stroke-width: 1.3;
+  opacity: 0.92;
+  filter: drop-shadow(0 0 6px rgba(176, 124, 255, 0.7));
 }
-.wheel-petal {
-  stroke: var(--wheel-pink);
-  opacity: 0.5;
-  stroke-width: 0.8;
+.wheel-sacred-magenta {
+  stroke: #e84eff;
+  stroke-width: 1.3;
+  opacity: 0.92;
+  filter: drop-shadow(0 0 6px rgba(232, 78, 255, 0.7));
 }
-.wheel-sacred {
-  stroke: var(--wheel-violet);
-  opacity: 0.85;
+.wheel-tick-pink {
+  stroke: #ff9ce9;
+  stroke-width: 1.2;
+  opacity: 0.9;
 }
-.wheel-tick {
-  stroke: var(--cyan);
-  opacity: 0.7;
+.wheel-tick-violet {
+  stroke: #b07cff;
+  stroke-width: 0.85;
+  opacity: 0.72;
 }
-.wheel-star {
-  fill: var(--cyan);
-  filter: drop-shadow(0 0 4px var(--cyan));
+.wheel-star-neon {
+  fill: #ff9ce9;
+  filter: drop-shadow(0 0 5px #ff7ce5) drop-shadow(0 0 9px #b07cff);
 }
 .wheel-sign-0 {
-  --sign-color: var(--cyan);
+  --sign-color: #ff7ce5;
 }
 .wheel-sign-1 {
-  --sign-color: var(--wheel-pink);
+  --sign-color: #b07cff;
 }
 .wheel-sign-2 {
-  --sign-color: var(--wheel-violet);
+  --sign-color: #e84eff;
 }
-.wheel-glyph {
+.wheel-glyph-neon {
   fill: var(--sign-color);
   font-family: "DejaVu Sans", "Segoe UI Symbol", sans-serif;
-  font-size: 30px;
-  filter: drop-shadow(0 0 5px var(--sign-color));
+  font-size: 31px;
+  filter: drop-shadow(0 0 6px var(--sign-color));
 }
-.wheel-rashi {
-  fill: var(--sign-color);
+.wheel-rashi-neon {
+  fill: #f8f2ff;
   font-family: "Noto Sans Devanagari", sans-serif;
   font-size: 13px;
+  filter: drop-shadow(0 0 4px var(--sign-color));
 }
-.wheel-graha {
-  fill: var(--foreground);
+.wheel-graha-neon {
+  fill: #f7e6ff;
   font-family: "Noto Sans Devanagari", sans-serif;
-  font-size: 10px;
+  font-size: 10.5px;
+  filter: drop-shadow(0 0 4px rgba(232, 78, 255, 0.58));
 }
-.wheel-center {
-  fill: var(--background);
+.wheel-center-obsidian {
+  fill: #0d0521;
+  stroke: #e84eff;
+  stroke-width: 1.5;
+  filter: drop-shadow(0 0 11px rgba(232, 78, 255, 0.62));
 }
-.wheel-om {
-  fill: var(--wheel-pink);
+/* Raised floating 3D Om emblem medallion — stays upright on both faces */
+.wheel-core-float {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transform: translateZ(9px);
+  pointer-events: none;
+}
+.wheel-core-float span {
   font-family: "Noto Sans Devanagari", sans-serif;
-  font-size: 47px;
-  filter: drop-shadow(0 0 10px var(--primary));
+  font-size: clamp(32px, 4.2vw, 48px);
+  line-height: 1;
+  color: #ff9ce9;
+  text-shadow:
+    0 0 9px rgba(255, 124, 229, 0.9),
+    0 0 20px rgba(232, 78, 255, 0.78),
+    0 0 32px rgba(176, 124, 255, 0.52);
 }
 .wheel-caption {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 8px;
   color: var(--muted-foreground);
   font-size: 9px;
   letter-spacing: 2px;
+  margin-top: 6px;
 }
 .wheel-motion {
   flex-shrink: 0;
 }
 @media (max-width: 1023px) and (min-width: 768px) {
   .vedic-wheel-scene {
-    width: 49%;
-    right: 4px;
+    width: 48%;
+    right: 6px;
   }
 }
 @media (max-width: 767px) {
@@ -2009,6 +2148,47 @@
   .jyotishi-msg {
     max-width: 96%;
   }
+}
+
+/* Authentic Vedic preview stats grid & single-column chat shell */
+.vedic-preview-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.vedic-preview-stat {
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: color-mix(in oklab, var(--background) 72%, transparent);
+}
+.vedic-preview-stat-wide {
+  grid-column: 1 / -1;
+}
+.vedic-stat-label {
+  display: block;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--gold);
+  margin-bottom: 4px;
+}
+.vedic-preview-stat strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.vedic-stat-sub {
+  display: block;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  margin-top: 2px;
+}
+.jyotishi-shell-single {
+  grid-template-columns: 1fr;
 }
 
 @media (prefers-reduced-motion: reduce) {

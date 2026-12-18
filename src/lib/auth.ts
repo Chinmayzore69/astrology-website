@@ -1,256 +1,136 @@
-/**
- * Auth service — a clean, provider-ready authentication layer.
- *
- * ──────────────────────────────────────────────────────────────────────────
- * SECURITY
- * ──────────────────────────────────────────────────────────────────────────
- * - Passwords are NEVER stored in plain text. They are hashed with SHA-256
- *   (via the Web Crypto API) before being persisted to the mock account store.
- * - The browser only ever holds a random session token, never the password or
- *   its hash. Sessions live in either localStorage ("Remember Me") or
- *   sessionStorage (per-tab only).
- *
- * ──────────────────────────────────────────────────────────────────────────
- * CONNECTING A REAL PROVIDER (Supabase / Firebase / Auth0 / Cognito)
- * ──────────────────────────────────────────────────────────────────────────
- * The UI (AuthContext, AuthDialog, navbar) only depends on the exported
- * `AuthUser`, `AuthSession`, and the function signatures below. To go live:
- *   1. Replace the bodies of `signUp`, `signIn`, `signOut`, `getSession`,
- *      and `signInWithGoogle` with calls to your provider's SDK.
- *   2. Keep the same return shapes (AuthSession / AuthUser) so the UI needs
- *      no changes.
- *   3. For real backends, password hashing should happen server-side — remove
- *      `hashPassword` from the client and send credentials over HTTPS only.
- *
- * This mock implementation uses localStorage as a stand-in database so the
- * full sign-up → log-in → log-out flow works end-to-end for preview purposes.
- * ──────────────────────────────────────────────────────────────────────────
- */
+import type { User } from "@supabase/supabase-js";
+import { isSupabaseConfigured, supabase } from "@/lib/supabase";
 
 export interface AuthUser {
   id: string;
   name: string;
   email: string;
-  username: string;
   createdAt: string;
 }
 
-export interface AuthSession {
-  /** A random, opaque session token. Not a password or password hash. */
-  token: string;
-  user: AuthUser;
-  /** Epoch ms after which the session is considered expired. */
-  expiresAt: number;
+export interface SignUpResult {
+  user: AuthUser | null;
+  needsEmailConfirmation: boolean;
 }
 
-/** Which storage the session should live in. */
-export type StorageKind = "local" | "session";
-
-// --- Storage keys ---------------------------------------------------------
-const ACCOUNTS_KEY = "kundli_accounts";
-const SESSION_KEY = "kundli_session";
-const TOKEN_BYTES = 32;
-
-// --- Session lifetimes ----------------------------------------------------
-// Persistent ("Remember Me"): 30 days. Per-tab: 12 hours.
-const PERSISTENT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
-
-// --- Validation rules -----------------------------------------------------
 export const PASSWORD_MIN_LENGTH = 8;
 
-// --- Mock account record (not exposed to the UI) --------------------------
-interface StoredAccount {
-  id: string;
-  name: string;
-  email: string;
-  username: string;
-  passwordHash: string;
-  createdAt: string;
-}
-
-// ──────────────────────────────────────────────────────────────────────────
-// Helpers
-// ──────────────────────────────────────────────────────────────────────────
-
-function getStorage(kind: StorageKind): Storage {
-  return kind === "local" ? window.localStorage : window.sessionStorage;
-}
-
-function getAccounts(): StoredAccount[] {
-  try {
-    const raw = window.localStorage.getItem(ACCOUNTS_KEY);
-    return raw ? (JSON.parse(raw) as StoredAccount[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveAccounts(accounts: StoredAccount[]): void {
-  window.localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
-}
-
-/**
- * Hash a password with SHA-256 so plain text is never persisted.
- * NOTE: In production with a real backend, hashing should happen server-side.
- * This is purely to avoid storing plain text in the client-side mock store.
- */
-async function hashPassword(password: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(password);
-  const hashBuffer = await crypto.subtle.digest("SHA-256", data);
-  const hashArray = Array.from(new Uint8Array(hashBuffer));
-  return hashArray.map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/** Generate a cryptographically random session token. */
-function generateToken(): string {
-  const arr = new Uint8Array(TOKEN_BYTES);
-  crypto.getRandomValues(arr);
-  return Array.from(arr)
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
-
-function createSession(account: StoredAccount, kind: StorageKind): AuthSession {
-  const session: AuthSession = {
-    token: generateToken(),
-    user: {
-      id: account.id,
-      name: account.name,
-      email: account.email,
-      username: account.username,
-      createdAt: account.createdAt,
-    },
-    expiresAt: Date.now() + (kind === "local" ? PERSISTENT_TTL_MS : SESSION_TTL_MS),
+export function mapSupabaseUser(user: User): AuthUser {
+  const email = user.email ?? "";
+  const metadataName =
+    typeof user.user_metadata?.["full_name"] === "string"
+      ? user.user_metadata["full_name"].trim()
+      : typeof user.user_metadata?.["name"] === "string"
+        ? user.user_metadata["name"].trim()
+        : "";
+  const fallbackName = email.split("@")[0] || "Seeker";
+  return {
+    id: user.id,
+    name: metadataName || fallbackName,
+    email,
+    createdAt: user.created_at,
   };
-  saveSession(session, kind);
-  return session;
 }
 
-/** Persist the session to the chosen storage and remove it from the other. */
-function saveSession(session: AuthSession, kind: StorageKind): void {
-  getStorage(kind).setItem(SESSION_KEY, JSON.stringify(session));
-  // Ensure we don't leave a stale session in the other storage kind.
-  const other = kind === "local" ? window.sessionStorage : window.localStorage;
-  other.removeItem(SESSION_KEY);
-}
-
-/** Remove any session from both storage kinds. */
-function clearSession(): void {
-  window.localStorage.removeItem(SESSION_KEY);
-  window.sessionStorage.removeItem(SESSION_KEY);
-}
-
-// ──────────────────────────────────────────────────────────────────────────
-// Public API
-// ──────────────────────────────────────────────────────────────────────────
-
-/**
- * Read the current session from localStorage first, then sessionStorage.
- * Returns null if there is no valid, non-expired session.
- */
-export function getSession(): AuthSession | null {
-  const raw =
-    window.localStorage.getItem(SESSION_KEY) ?? window.sessionStorage.getItem(SESSION_KEY);
-  if (!raw) return null;
-  try {
-    const session = JSON.parse(raw) as AuthSession;
-    if (session.expiresAt && session.expiresAt < Date.now()) {
-      clearSession();
-      return null;
-    }
-    return session;
-  } catch {
-    clearSession();
-    return null;
+function requireSupabase() {
+  if (!isSupabaseConfigured || !supabase) {
+    throw new Error(
+      "Supabase authentication is not configured yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment.",
+    );
   }
+  return supabase;
 }
 
-/**
- * Register a new account.
- * @throws if the email is already registered.
- */
+export async function getCurrentAuthUser(): Promise<AuthUser | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) return null;
+  return mapSupabaseUser(data.user);
+}
+
 export async function signUp(
   name: string,
   email: string,
   password: string,
-  storage: StorageKind,
-): Promise<AuthSession> {
-  const accounts = getAccounts();
+): Promise<SignUpResult> {
+  const client = requireSupabase();
+  const normalizedEmail = email.trim().toLowerCase();
+  const trimmedName = name.trim();
+
+  const { data, error } = await client.auth.signUp({
+    email: normalizedEmail,
+    password,
+    options: {
+      data: {
+        full_name: trimmedName,
+      },
+    },
+  });
+
+  if (error) {
+    throw new Error(error.message || "Could not create your account. Please try again.");
+  }
+
+  if (data.session?.user) {
+    return { user: mapSupabaseUser(data.session.user), needsEmailConfirmation: false };
+  }
+
+  return {
+    user: data.user ? mapSupabaseUser(data.user) : null,
+    needsEmailConfirmation: true,
+  };
+}
+
+export async function signIn(email: string, password: string): Promise<AuthUser> {
+  const client = requireSupabase();
   const normalizedEmail = email.trim().toLowerCase();
 
-  if (accounts.some((a) => a.email === normalizedEmail)) {
-    throw new Error("An account with this email already exists. Try signing in instead.");
-  }
-
-  // Derive a username from the email's local part so "Email or Username" login works.
-  const username = normalizedEmail.split("@")[0] || normalizedEmail;
-  const passwordHash = await hashPassword(password);
-
-  const account: StoredAccount = {
-    id: crypto.randomUUID(),
-    name: name.trim(),
+  const { data, error } = await client.auth.signInWithPassword({
     email: normalizedEmail,
-    username,
-    passwordHash,
-    createdAt: new Date().toISOString(),
-  };
+    password,
+  });
 
-  accounts.push(account);
-  saveAccounts(accounts);
-
-  return createSession(account, storage);
-}
-
-/**
- * Authenticate with either an email or a username + password.
- * @throws if the account is not found or the password does not match.
- */
-export async function signIn(
-  identifier: string,
-  password: string,
-  storage: StorageKind,
-): Promise<AuthSession> {
-  const accounts = getAccounts();
-  const normalized = identifier.trim().toLowerCase();
-
-  const account = accounts.find(
-    (a) => a.email === normalized || a.username === normalized,
-  );
-
-  if (!account) {
-    throw new Error(
-      "We couldn't find an account with those details. Check your email/username and try again.",
-    );
+  if (error || !data.user) {
+    throw new Error(error?.message || "Invalid email or password. Please try again.");
   }
 
-  const passwordHash = await hashPassword(password);
-  if (passwordHash !== account.passwordHash) {
-    throw new Error("That password doesn't match. Please try again.");
+  return mapSupabaseUser(data.user);
+}
+
+export async function signInWithGoogle(): Promise<void> {
+  const client = requireSupabase();
+  const redirectTo = typeof window !== "undefined" ? window.location.origin : undefined;
+  const { error } = await client.auth.signInWithOAuth({
+    provider: "google",
+    ...(redirectTo ? { options: { redirectTo } } : {}),
+  });
+  if (error) {
+    throw new Error(error.message || "Google sign-in could not be started.");
   }
-
-  return createSession(account, storage);
 }
 
-/** Sign the current user out of this device immediately. */
-export function signOut(): void {
-  clearSession();
-}
-
-/**
- * Placeholder for Google OAuth.
- * Replace the body with your provider's redirect/popup call
- * (e.g. `supabase.auth.signInWithOAuth({ provider: "google" })`).
- */
-export async function signInWithGoogle(): Promise<AuthSession> {
-  throw new Error(
-    "Google sign-in is coming soon. It will be available once we connect your authentication provider.",
+export async function requestPasswordReset(email: string): Promise<void> {
+  const client = requireSupabase();
+  const redirectTo = typeof window !== "undefined" ? window.location.origin : undefined;
+  const { error } = await client.auth.resetPasswordForEmail(
+    email.trim().toLowerCase(),
+    redirectTo ? { redirectTo } : undefined,
   );
+  if (error) {
+    throw new Error(error.message || "Could not send password reset email.");
+  }
+}
+
+export async function signOut(): Promise<void> {
+  if (!supabase) return;
+  const { error } = await supabase.auth.signOut();
+  if (error) {
+    throw new Error(error.message || "Could not sign out right now.");
+  }
 }
 
 // ──────────────────────────────────────────────────────────────────────────
-// Validation helpers (used by the UI before submitting)
+// Validation helpers
 // ──────────────────────────────────────────────────────────────────────────
 
 export function validateName(name: string): string | null {
@@ -271,10 +151,5 @@ export function validatePassword(password: string): string | null {
   if (password.length < PASSWORD_MIN_LENGTH) {
     return `Password must be at least ${PASSWORD_MIN_LENGTH} characters.`;
   }
-  return null;
-}
-
-export function validateIdentifier(identifier: string): string | null {
-  if (!identifier.trim()) return "Email or username is required.";
   return null;
 }

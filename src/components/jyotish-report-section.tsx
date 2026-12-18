@@ -2,9 +2,9 @@ import { useEffect, useState, type FormEvent } from "react";
 import {
   ArrowRight,
   Calendar,
+  Check,
   Clock,
   Copy,
-  Check,
   MapPin,
   MessageCircle,
   RefreshCw,
@@ -15,23 +15,14 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { JyotishiAvatar } from "@/components/jyotishi-avatar";
 import { FormattedText } from "@/components/formatted-text";
-import {
-  makeId,
-  type BirthDetails,
-  type SavedJyotishReport,
-} from "@/lib/jyotish-storage";
-import { calculateNumbers } from "@/lib/numerology";
-import {
-  buildJyotishReportMessages,
-  callPollinations,
-  PollinationsError,
-} from "@/lib/pollinations";
+import { generateJyotishReportFn } from "@/lib/jyotish-ai";
+import { makeId, type BirthDetails, type SavedJyotishReport } from "@/lib/jyotish-storage";
 
 interface JyotishReportSectionProps {
   isLoggedIn: boolean;
   savedBirthDetails: BirthDetails | null;
   activeReport: SavedJyotishReport | null;
-  onReportGenerated: (report: SavedJyotishReport) => void;
+  onReportGenerated: (report: SavedJyotishReport) => Promise<void> | void;
   onDiscussWithJyotishi: () => void;
   onClearActiveReport: () => void;
   onPromptLogin: () => void;
@@ -53,10 +44,8 @@ export function JyotishReportSection({
   const [placeOfBirth, setPlaceOfBirth] = useState(savedBirthDetails?.placeOfBirth ?? "");
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState("");
-  const [isRateLimited, setIsRateLimited] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  // Sync form inputs only when the logged-in user's own saved birth details arrive.
   useEffect(() => {
     setFullName(savedBirthDetails?.fullName ?? "");
     setDateOfBirth(savedBirthDetails?.dateOfBirth ?? "");
@@ -71,26 +60,14 @@ export function JyotishReportSection({
 
     if (trimmedName.length < 2) {
       setError("Please enter your full name (at least 2 characters).");
-      setIsRateLimited(false);
       return;
     }
     if (!dateOfBirth) {
       setError("Please select your date of birth.");
-      setIsRateLimited(false);
       return;
     }
     if (trimmedPlace.length < 2) {
       setError("Please enter your place of birth (City, State, Country).");
-      setIsRateLimited(false);
-      return;
-    }
-
-    let numerology: { lifePath: number; birthNumber: number } | null = null;
-    try {
-      numerology = calculateNumbers(dateOfBirth);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Please enter a valid date of birth.");
-      setIsRateLimited(false);
       return;
     }
 
@@ -103,33 +80,27 @@ export function JyotishReportSection({
     };
 
     setError("");
-    setIsRateLimited(false);
     setCopied(false);
     setGenerating(true);
 
     try {
-      const messages = buildJyotishReportMessages(birthDetails, numerology);
-      const reportText = await callPollinations(messages);
+      const { reportText } = await generateJyotishReportFn({
+        data: birthDetails,
+      });
+
       const newReport: SavedJyotishReport = {
         id: makeId("report"),
         createdAt: new Date().toISOString(),
         birthDetails,
         reportText,
-        numerology,
       };
-      onReportGenerated(newReport);
+      await onReportGenerated(newReport);
     } catch (err) {
-      if (err instanceof PollinationsError) {
-        setError(err.message);
-        setIsRateLimited(err.isRateLimit);
-      } else {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Something went wrong while consulting the stars. Please try again.",
-        );
-        setIsRateLimited(false);
-      }
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Something went wrong while consulting the stars. Please try again.",
+      );
     } finally {
       setGenerating(false);
     }
@@ -151,13 +122,8 @@ export function JyotishReportSection({
           : activeReport.birthDetails.birthTime || "Not specified"
       }`,
       `Place of Birth: ${activeReport.birthDetails.placeOfBirth}`,
-      activeReport.numerology
-        ? `Life Path: ${activeReport.numerology.lifePath} | Birth Number: ${activeReport.numerology.birthNumber}`
-        : "",
       "",
-    ]
-      .filter(Boolean)
-      .join("\n");
+    ].join("\n");
     try {
       await navigator.clipboard.writeText(`${header}\n${activeReport.reportText}`);
       setCopied(true);
@@ -176,8 +142,8 @@ export function JyotishReportSection({
           </div>
           <h2>Generate My Report</h2>
           <p>
-            Share your birth details to receive a structured Astrology Jyotish Report covering
-            Janma Rashi, Lagna, Nakshatra, Dasha, life themes, and traditional Upaya.
+            Share your birth details to receive an authentic Vedic Astrology Jyotish Report
+            covering Janma Rashi, Lagna, Nakshatra, Vimshottari Dasha, life themes, and Upaya.
           </p>
         </div>
 
@@ -185,9 +151,7 @@ export function JyotishReportSection({
           <form className="jyotish-form-card" onSubmit={handleSubmit} noValidate>
             <div className="jyotish-form-head">
               <h3>Your Birth Details</h3>
-              {isLoggedIn && (
-                <span className="free-badge">✦ AUTO-SAVED TO YOUR PROFILE</span>
-              )}
+              {isLoggedIn && <span className="free-badge">✦ AUTO-SAVED TO YOUR PROFILE</span>}
             </div>
 
             <div className="jyotish-form-grid">
@@ -270,17 +234,15 @@ export function JyotishReportSection({
             {error && (
               <div className="jyotish-alert" role="alert">
                 <p>{error}</p>
-                {isRateLimited && (
-                  <Button
-                    type="button"
-                    variant="celestial"
-                    size="sm"
-                    onClick={() => void runGeneration()}
-                    disabled={generating}
-                  >
-                    <RefreshCw /> Retry
-                  </Button>
-                )}
+                <Button
+                  type="button"
+                  variant="celestial"
+                  size="sm"
+                  onClick={() => void runGeneration()}
+                  disabled={generating}
+                >
+                  <RefreshCw /> Retry
+                </Button>
               </div>
             )}
 
@@ -301,11 +263,7 @@ export function JyotishReportSection({
                 )}
               </Button>
               {!isLoggedIn && (
-                <button
-                  type="button"
-                  className="auth-link text-xs"
-                  onClick={onPromptLogin}
-                >
+                <button type="button" className="auth-link text-xs" onClick={onPromptLogin}>
                   Log in or sign up to auto-save reports privately
                 </button>
               )}
@@ -317,7 +275,7 @@ export function JyotishReportSection({
               <JyotishiAvatar size="lg" thinking />
               <h3>Consulting the stars…</h3>
               <p>
-                Jyotishi is reading your birth blueprint — Janma Rashi, Lagna, Nakshatra,
+                Jyotishi is preparing your Vedic birth blueprint — Janma Rashi, Lagna, Nakshatra,
                 Graha Sthiti, and Vimshottari Dasha.
               </p>
             </div>
@@ -340,18 +298,6 @@ export function JyotishReportSection({
                     </p>
                   </div>
                 </div>
-                {activeReport.numerology && (
-                  <div className="report-numbers">
-                    <div>
-                      <strong>{activeReport.numerology.lifePath}</strong>
-                      <span>Life Path</span>
-                    </div>
-                    <div>
-                      <strong>{activeReport.numerology.birthNumber}</strong>
-                      <span>Birth No.</span>
-                    </div>
-                  </div>
-                )}
               </div>
 
               <div className="jyotish-report-body">
@@ -379,11 +325,7 @@ export function JyotishReportSection({
                     })}
                   </span>
                 ) : (
-                  <button
-                    type="button"
-                    className="auth-link text-xs"
-                    onClick={onPromptLogin}
-                  >
+                  <button type="button" className="auth-link text-xs" onClick={onPromptLogin}>
                     Sign in to save future reports to your private profile
                   </button>
                 )}

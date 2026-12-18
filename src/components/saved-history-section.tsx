@@ -1,17 +1,17 @@
-import { Clock, FileText, MessageCircle, Plus, Trash2 } from "lucide-react";
+import { Clock, FileText, MessageCircle, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { ChatConversation, SavedJyotishReport } from "@/lib/jyotish-storage";
+import type { ChatMessage, SavedJyotishReport } from "@/lib/jyotish-storage";
 
 interface SavedHistorySectionProps {
   userName: string;
   reports: SavedJyotishReport[];
-  chats: ChatConversation[];
+  chatMessages: ChatMessage[];
   activeReportId: string | null;
+  loading?: boolean;
   onOpenReport: (report: SavedJyotishReport) => void;
   onDeleteReport: (reportId: string) => void;
-  onOpenChat: (chatId: string) => void;
-  onDeleteChat: (chatId: string) => void;
-  onNewChat: () => void;
+  onOpenChat: () => void;
+  onClearChatHistory: () => void;
 }
 
 function formatDate(iso: string): string {
@@ -29,15 +29,16 @@ function formatDate(iso: string): string {
 export function SavedHistorySection({
   userName,
   reports,
-  chats,
+  chatMessages,
   activeReportId,
+  loading = false,
   onOpenReport,
   onDeleteReport,
   onOpenChat,
-  onDeleteChat,
-  onNewChat,
+  onClearChatHistory,
 }: SavedHistorySectionProps) {
   const firstName = userName.trim().split(" ")[0] || "Seeker";
+  const userQuestions = chatMessages.filter((m) => m.role === "user").slice(-5).reverse();
 
   return (
     <section id="saved-history" className="section site-container">
@@ -47,8 +48,8 @@ export function SavedHistorySection({
         </div>
         <h2>Saved Reports &amp; History</h2>
         <p>
-          Your saved Astrology Jyotish Reports and Jyotishi conversations live exclusively under
-          your account and clear immediately when you log out.
+          Your saved Astrology Jyotish Reports and Jyotishi messages sync privately to your account
+          and clear immediately when you log out.
         </p>
       </div>
 
@@ -62,27 +63,29 @@ export function SavedHistorySection({
             <span className="history-count">{reports.length}</span>
           </div>
 
-          {reports.length === 0 ? (
+          {loading ? (
             <div className="history-empty">
-              <p>No saved reports yet. Generate your Astrology Jyotish Report above to save it here automatically.</p>
+              <p>Loading your saved Jyotish reports…</p>
+            </div>
+          ) : reports.length === 0 ? (
+            <div className="history-empty">
+              <p>
+                No saved reports yet. Generate your Astrology Jyotish Report above to save it here
+                automatically.
+              </p>
             </div>
           ) : (
             <ul className="history-list">
               {reports.map((report) => {
                 const isActive = report.id === activeReportId;
                 return (
-                  <li
-                    key={report.id}
-                    className={`history-item ${isActive ? "is-active" : ""}`}
-                  >
+                  <li key={report.id} className={`history-item ${isActive ? "is-active" : ""}`}>
                     <button
                       type="button"
                       className="history-item-main"
                       onClick={() => onOpenReport(report)}
                     >
-                      <span className="history-item-title">
-                        {report.birthDetails.fullName}
-                      </span>
+                      <span className="history-item-title">{report.birthDetails.fullName}</span>
                       <span className="history-item-meta">
                         {report.birthDetails.dateOfBirth} · {report.birthDetails.placeOfBirth} ·{" "}
                         {formatDate(report.createdAt)}
@@ -110,43 +113,47 @@ export function SavedHistorySection({
           <div className="history-panel-head">
             <div className="flex items-center gap-2.5">
               <MessageCircle className="size-4 text-cyan" />
-              <h3>Jyotishi Conversations</h3>
+              <h3>Jyotishi Chat History</h3>
             </div>
-            <Button type="button" variant="celestial" size="sm" onClick={onNewChat}>
-              <Plus /> New Chat
-            </Button>
+            <div className="flex items-center gap-2">
+              <Button type="button" variant="celestial" size="sm" onClick={onOpenChat}>
+                Open Chat
+              </Button>
+              {chatMessages.length > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="history-delete"
+                  aria-label="Clear chat history"
+                  title="Clear chat history"
+                  onClick={onClearChatHistory}
+                >
+                  <Trash2 className="size-4" />
+                </Button>
+              )}
+            </div>
           </div>
 
-          {chats.length === 0 ? (
+          {loading ? (
             <div className="history-empty">
-              <p>No saved conversations yet. Open Jyotishi to ask questions about your chart, Dasha, or remedies.</p>
+              <p>Loading your Jyotishi chat history…</p>
+            </div>
+          ) : chatMessages.length === 0 ? (
+            <div className="history-empty">
+              <p>
+                No saved messages yet. Open Jyotishi to ask questions about your Janma Rashi,
+                Nakshatra, Dasha, or Upaya.
+              </p>
             </div>
           ) : (
             <ul className="history-list">
-              {chats.map((chat) => (
-                <li key={chat.id} className="history-item">
-                  <button
-                    type="button"
-                    className="history-item-main"
-                    onClick={() => onOpenChat(chat.id)}
-                  >
-                    <span className="history-item-title">{chat.title}</span>
-                    <span className="history-item-meta">
-                      {chat.messages.length} message{chat.messages.length === 1 ? "" : "s"} ·{" "}
-                      {formatDate(chat.updatedAt || chat.createdAt)}
-                    </span>
+              {userQuestions.map((msg) => (
+                <li key={msg.id} className="history-item">
+                  <button type="button" className="history-item-main" onClick={onOpenChat}>
+                    <span className="history-item-title">{msg.content}</span>
+                    <span className="history-item-meta">{formatDate(msg.createdAt)}</span>
                   </button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="history-delete"
-                    aria-label={`Delete conversation ${chat.title}`}
-                    title="Delete conversation"
-                    onClick={() => onDeleteChat(chat.id)}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
                 </li>
               ))}
             </ul>

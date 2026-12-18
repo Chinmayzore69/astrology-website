@@ -8,7 +8,6 @@ import {
   Compass,
   Fingerprint,
   Globe2,
-  Hash,
   Heart,
   LogOut,
   Menu,
@@ -30,28 +29,34 @@ import { JyotishiAvatar } from "@/components/jyotishi-avatar";
 import { VedicWheel } from "@/components/vedic-wheel";
 import { useAuth } from "@/contexts/AuthContext";
 import {
-  createEmptyUserData,
-  deleteChatForUser,
-  deleteReportForUser,
-  loadUserJyotishData,
-  saveReportForUser,
-  upsertChatForUser,
-  type ChatConversation,
+  makeId,
+  type BirthDetails,
+  type ChatMessage,
   type SavedJyotishReport,
-  type UserJyotishData,
 } from "@/lib/jyotish-storage";
+import {
+  deleteUserChatMessages,
+  deleteUserReport,
+  fetchUserChatMessages,
+  fetchUserReports,
+  insertUserChatMessage,
+  insertUserReport,
+  isSupabaseConfigured,
+  type SupabaseChatMessageRow,
+  type SupabaseReportRow,
+} from "@/lib/supabase";
 import cosmicArt from "@/assets/cosmic-background.jpg";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Kundli AI — Discover yourself through stars and numbers" },
+      { title: "Kundli AI — Discover yourself through Vedic stars and wisdom" },
       {
         name: "description",
         content:
-          "Generate your personalized Astrology Jyotish Report and consult Jyotishi, your Vedic AI Astrologer, with Kundli AI.",
+          "Generate your personalized Astrology Jyotish Report and consult Jyotishi, your Vedic AI Astrologer, grounded in Janma Rashi, Nakshatra, and Vimshottari Dasha.",
       },
-      { property: "og:title", content: "Kundli AI — Discover yourself through stars and numbers" },
+      { property: "og:title", content: "Kundli AI — Discover yourself through Vedic stars and wisdom" },
       {
         property: "og:description",
         content:
@@ -64,16 +69,32 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-const EMPTY_GUEST_DATA: UserJyotishData = {
-  version: 1,
-  userKey: "",
-  birthDetails: null,
-  reports: [],
-  chats: [],
-};
-
 const JYOTISHI_LOGIN_PROMPT =
   "Please log in or sign up first to consult Jyotishi, your AI Astrologer.";
+
+function mapReportRow(row: SupabaseReportRow): SavedJyotishReport {
+  return {
+    id: row.id,
+    createdAt: row.created_at ?? new Date().toISOString(),
+    birthDetails: {
+      fullName: row.full_name,
+      dateOfBirth: row.birth_date,
+      birthTime: row.birth_time ?? "",
+      timeUnknown: Boolean(row.birth_time_unknown),
+      placeOfBirth: row.birth_place,
+    },
+    reportText: row.report_content,
+  };
+}
+
+function mapChatRow(row: SupabaseChatMessageRow): ChatMessage {
+  return {
+    id: row.id,
+    role: row.role,
+    content: row.content,
+    createdAt: row.created_at ?? new Date().toISOString(),
+  };
+}
 
 function Brand() {
   return (
@@ -93,7 +114,7 @@ function Brand() {
 
 function Index() {
   const { user, signOut } = useAuth();
-  const userKey = user ? user.email.trim().toLowerCase() : null;
+  const userId = user?.id ?? null;
 
   const [entry, setEntry] = useState<Entry>(null);
   const [menu, setMenu] = useState(false);
@@ -107,28 +128,68 @@ function Index() {
   const [inlineNotice, setInlineNotice] = useState("");
   const pendingJyotishiRef = useRef(false);
 
-  // Per-user isolated state (cleared immediately on logout or user switch)
-  const [userData, setUserData] = useState<UserJyotishData>(EMPTY_GUEST_DATA);
+  // Strict per-user in-memory state (populated exclusively from Supabase rows for user.id)
+  const [reports, setReports] = useState<SavedJyotishReport[]>([]);
+  const [chatMessages, setChatMessages] = useState<ChatMessage[]>([]);
   const [activeReport, setActiveReport] = useState<SavedJyotishReport | null>(null);
+  const [savedBirthDetails, setSavedBirthDetails] = useState<BirthDetails | null>(null);
+  const [dataLoading, setDataLoading] = useState(false);
+  const [dataError, setDataError] = useState("");
   const [chatOpen, setChatOpen] = useState(false);
-  const [activeChatId, setActiveChatId] = useState<string | null>(null);
 
-  // Strictly load ONLY the active logged-in user's isolated data whenever identity changes.
   useEffect(() => {
-    if (!userKey) {
-      setUserData(EMPTY_GUEST_DATA);
+    let activeLoad = true;
+
+    if (!userId) {
+      setReports([]);
+      setChatMessages([]);
       setActiveReport(null);
-      setActiveChatId(null);
+      setSavedBirthDetails(null);
+      setDataError("");
+      setDataLoading(false);
       setChatOpen(false);
       return;
     }
-    const loaded = loadUserJyotishData(userKey);
-    setUserData(loaded);
-    setActiveReport(loaded.reports[0] ?? null);
-    setActiveChatId(loaded.chats[0]?.id ?? null);
+
+    setReports([]);
+    setChatMessages([]);
+    setActiveReport(null);
+    setSavedBirthDetails(null);
     setInlineNotice("");
     setAuthNotice("");
-  }, [userKey]);
+    setDataError("");
+
+    if (!isSupabaseConfigured) {
+      return;
+    }
+
+    setDataLoading(true);
+    void Promise.all([fetchUserReports(userId), fetchUserChatMessages(userId)])
+      .then(([reportRows, chatRows]) => {
+        if (!activeLoad) return;
+        const mappedReports = reportRows.map(mapReportRow);
+        const mappedChats = chatRows.map(mapChatRow);
+        setReports(mappedReports);
+        setChatMessages(mappedChats);
+        setActiveReport(mappedReports[0] ?? null);
+        setSavedBirthDetails(mappedReports[0]?.birthDetails ?? null);
+      })
+      .catch((err) => {
+        if (!activeLoad) return;
+        setDataError(
+          err instanceof Error
+            ? err.message
+            : "Could not load your saved Supabase reports and messages.",
+        );
+      })
+      .finally(() => {
+        if (activeLoad) setDataLoading(false);
+      });
+
+    return () => {
+      activeLoad = false;
+    };
+  }, [userId]);
 
   const scrollToSection = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
@@ -149,27 +210,31 @@ function Index() {
       setChatOpen(true);
       return;
     }
-    // Go directly to the main home/dashboard section (no extra onboarding page).
     setActive("Home");
     scrollToSection("home");
   };
 
-  const handleLogout = () => {
-    // Immediately wipe all in-memory user data so zero state can leak to the next user.
+  const handleLogout = async () => {
     pendingJyotishiRef.current = false;
     setChatOpen(false);
-    setActiveChatId(null);
+    setReports([]);
+    setChatMessages([]);
     setActiveReport(null);
-    setUserData(EMPTY_GUEST_DATA);
+    setSavedBirthDetails(null);
     setAuthNotice("");
     setInlineNotice("");
+    setDataError("");
     setMenu(false);
     setActive("Home");
-    signOut();
+    try {
+      await signOut();
+    } catch {
+      // Clear local state regardless so no data stays visible on screen.
+    }
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const openJyotishi = (chatId?: string | null) => {
+  const openJyotishi = () => {
     setMenu(false);
     if (!user) {
       pendingJyotishiRef.current = true;
@@ -179,46 +244,97 @@ function Index() {
       return;
     }
     setActive("AI Astrologer");
-    if (chatId !== undefined) {
-      setActiveChatId(chatId);
-    }
     setChatOpen(true);
   };
 
-  const handleReportGenerated = (report: SavedJyotishReport) => {
+  const handleReportGenerated = async (report: SavedJyotishReport) => {
     setActiveReport(report);
-    if (!userKey) return;
-    const saved = saveReportForUser(userKey, report);
-    setUserData(saved);
+    setSavedBirthDetails(report.birthDetails);
+    setDataError("");
+
+    if (!userId || !isSupabaseConfigured) {
+      return;
+    }
+
+    try {
+      const inserted = await insertUserReport({
+        user_id: userId,
+        full_name: report.birthDetails.fullName,
+        birth_date: report.birthDetails.dateOfBirth,
+        birth_time: report.birthDetails.timeUnknown ? null : report.birthDetails.birthTime || null,
+        birth_time_unknown: report.birthDetails.timeUnknown,
+        birth_place: report.birthDetails.placeOfBirth,
+        report_content: report.reportText,
+      });
+      const persisted = mapReportRow(inserted);
+      setActiveReport(persisted);
+      setReports((prev) => [persisted, ...prev.filter((r) => r.id !== persisted.id)]);
+    } catch (err) {
+      setDataError(
+        err instanceof Error
+          ? `Report generated, but could not save to Supabase: ${err.message}`
+          : "Report generated, but could not save to Supabase.",
+      );
+    }
   };
 
-  const handleDeleteReport = (reportId: string) => {
-    if (!userKey) return;
-    const updated = deleteReportForUser(userKey, reportId);
-    setUserData(updated);
-    if (activeReport?.id === reportId) {
-      setActiveReport(updated.reports[0] ?? null);
+  const handleDeleteReport = async (reportId: string) => {
+    if (!userId || !isSupabaseConfigured) return;
+    try {
+      await deleteUserReport(userId, reportId);
+      setReports((prev) => {
+        const next = prev.filter((item) => item.id !== reportId);
+        if (activeReport?.id === reportId) {
+          setActiveReport(next[0] ?? null);
+          setSavedBirthDetails(next[0]?.birthDetails ?? null);
+        }
+        return next;
+      });
+    } catch (err) {
+      setDataError(err instanceof Error ? err.message : "Could not delete this report.");
     }
   };
 
   const handleOpenSavedReport = (report: SavedJyotishReport) => {
     setActiveReport(report);
+    setSavedBirthDetails(report.birthDetails);
     setActive("Jyotish Report");
     scrollToSection("jyotish-report");
   };
 
-  const handleUpsertChat = (chat: ChatConversation) => {
-    if (!userKey) return;
-    const updated = upsertChatForUser(userKey, chat);
-    setUserData(updated);
+  const handleAppendChatMessage = async (role: "user" | "assistant", content: string) => {
+    const optimistic: ChatMessage = {
+      id: makeId("msg"),
+      role,
+      content,
+      createdAt: new Date().toISOString(),
+    };
+    setChatMessages((prev) => [...prev, optimistic]);
+
+    if (!userId || !isSupabaseConfigured) return;
+
+    try {
+      const saved = await insertUserChatMessage({
+        user_id: userId,
+        role,
+        content,
+      });
+      const mapped = mapChatRow(saved);
+      setChatMessages((prev) => prev.map((m) => (m.id === optimistic.id ? mapped : m)));
+    } catch (err) {
+      setDataError(
+        err instanceof Error ? `Message could not be saved: ${err.message}` : "Message save failed.",
+      );
+    }
   };
 
-  const handleDeleteChat = (chatId: string) => {
-    if (!userKey) return;
-    const updated = deleteChatForUser(userKey, chatId);
-    setUserData(updated);
-    if (activeChatId === chatId) {
-      setActiveChatId(updated.chats[0]?.id ?? null);
+  const handleClearChatHistory = async () => {
+    setChatMessages([]);
+    if (!userId || !isSupabaseConfigured) return;
+    try {
+      await deleteUserChatMessages(userId);
+    } catch (err) {
+      setDataError(err instanceof Error ? err.message : "Could not clear chat history.");
     }
   };
 
@@ -243,8 +359,6 @@ function Index() {
             : "how-it-works";
     scrollToSection(targetId);
   };
-
-  const resolvedUserData = userKey ? userData : createEmptyUserData("guest");
 
   return (
     <div>
@@ -276,7 +390,7 @@ function Index() {
                 </span>
                 <span className="user-name">{user.name.split(" ")[0]}</span>
               </div>
-              <Button variant="celestial" className="text-xs" onClick={handleLogout}>
+              <Button variant="celestial" className="text-xs" onClick={() => void handleLogout()}>
                 <LogOut />
                 Log Out
               </Button>
@@ -336,7 +450,11 @@ function Index() {
                   </span>
                   <span className="user-name">{user.name}</span>
                 </div>
-                <Button variant="celestial" className="mt-2 w-full" onClick={handleLogout}>
+                <Button
+                  variant="celestial"
+                  className="mt-2 w-full"
+                  onClick={() => void handleLogout()}
+                >
                   <LogOut />
                   Log Out
                 </Button>
@@ -392,11 +510,11 @@ function Index() {
                 <br />
                 Through the <span className="text-cosmic">Stars</span>
                 <br />
-                and <span className="text-cosmic">Numbers.</span>
+                and <span className="text-cosmic">Vedic Wisdom.</span>
               </h1>
               <p className="hero-description">
-                Generate your personalized Astrology Jyotish Report and consult Jyotishi, your
-                animated Vedic AI Astrologer, in one private cosmic workspace.
+                Explore your Janma Rashi, Nakshatra, and Vimshottari Dasha through a detailed
+                Astrology Jyotish Report and consult Jyotishi, your animated Vedic AI Astrologer.
               </p>
               <div className="hero-actions">
                 <Button
@@ -407,29 +525,28 @@ function Index() {
                   <Sparkles />
                   Generate My Report <ArrowUpRight />
                 </Button>
-                <Button variant="celestial" size="hero" onClick={() => openJyotishi()}>
+                <Button variant="celestial" size="hero" onClick={openJyotishi}>
                   <MessageCircle />
                   Meet Your AI Astrologer
                 </Button>
               </div>
               <p className="hero-caption">
                 <ShieldCheck />
-                Personalised Vedic insights. Strict private account separation. Your journey, at
-                your pace.
+                Authentic Vedic Jyotish. Private Supabase accounts. Your journey, at your pace.
               </p>
             </div>
           </div>
-          <div className="orbit-caption">The universe within you</div>
+          <div className="orbit-caption">Drag the 3D Rashi Chakra</div>
         </section>
 
         <div className="site-container trust-strip">
           <span>
             <Orbit />
-            Rooted in Vedic traditions
+            Rooted in Vedic Jyotish
           </span>
           <span>
             <Fingerprint />
-            Personalised to your journey
+            Janma Rashi &amp; Nakshatra
           </span>
           <span>
             <Clock />
@@ -441,7 +558,6 @@ function Index() {
           </span>
         </div>
 
-        {/* Login / Sign-Up & Dashboard Bar positioned immediately near the top */}
         <section id="account" className="account-section account-section-top">
           <div className="site-container">
             <div className="account-bar">
@@ -453,26 +569,23 @@ function Index() {
                     </div>
                     <h2>Welcome back, {user.name.split(" ")[0]}.</h2>
                     <p>
-                      {resolvedUserData.reports.length} saved report
-                      {resolvedUserData.reports.length === 1 ? "" : "s"} ·{" "}
-                      {resolvedUserData.chats.length} Jyotishi conversation
-                      {resolvedUserData.chats.length === 1 ? "" : "s"}
+                      {reports.length} saved report{reports.length === 1 ? "" : "s"} ·{" "}
+                      {chatMessages.length} saved message{chatMessages.length === 1 ? "" : "s"}
                     </p>
+                    {dataError && (
+                      <p className="form-error mt-2" role="alert">
+                        {dataError}
+                      </p>
+                    )}
                   </div>
                   <div className="account-actions account-actions-inline">
-                    <Button
-                      variant="cosmic"
-                      onClick={() => scrollToSection("jyotish-report")}
-                    >
+                    <Button variant="cosmic" onClick={() => scrollToSection("jyotish-report")}>
                       <Sparkles /> Generate My Report
                     </Button>
-                    <Button variant="celestial" onClick={() => openJyotishi()}>
+                    <Button variant="celestial" onClick={openJyotishi}>
                       <MessageCircle /> Consult Jyotishi
                     </Button>
-                    <Button
-                      variant="nav"
-                      onClick={() => scrollToSection("saved-history")}
-                    >
+                    <Button variant="nav" onClick={() => scrollToSection("saved-history")}>
                       <Clock /> Saved History
                     </Button>
                   </div>
@@ -486,7 +599,7 @@ function Index() {
                     <h2>Sign in to save your Jyotish journey.</h2>
                     <p>
                       Create an account or log in to auto-save your Astrology Jyotish Reports and
-                      consult Jyotishi privately.
+                      consult Jyotishi with your chart history synced securely.
                     </p>
                     {inlineNotice && (
                       <p className="auth-notice mt-3 max-w-xl" role="status">
@@ -522,14 +635,13 @@ function Index() {
           </div>
         </section>
 
-        {/* Generate My Report — Astrology Jyotish Report Section */}
         <JyotishReportSection
-          key={`report-${userKey ?? "guest"}`}
+          key={`report-${userId ?? "guest"}`}
           isLoggedIn={Boolean(user)}
-          savedBirthDetails={user ? resolvedUserData.birthDetails : null}
+          savedBirthDetails={user ? savedBirthDetails : null}
           activeReport={activeReport}
           onReportGenerated={handleReportGenerated}
-          onDiscussWithJyotishi={() => openJyotishi()}
+          onDiscussWithJyotishi={openJyotishi}
           onClearActiveReport={() => setActiveReport(null)}
           onPromptLogin={() => {
             pendingJyotishiRef.current = false;
@@ -537,43 +649,39 @@ function Index() {
           }}
         />
 
-        {/* Saved Reports & History — strictly visible ONLY when logged in */}
         {user && (
           <SavedHistorySection
-            key={`history-${userKey ?? "guest"}`}
+            key={`history-${userId ?? "guest"}`}
             userName={user.name}
-            reports={resolvedUserData.reports}
-            chats={resolvedUserData.chats}
+            reports={reports}
+            chatMessages={chatMessages}
             activeReportId={activeReport?.id ?? null}
+            loading={dataLoading}
             onOpenReport={handleOpenSavedReport}
-            onDeleteReport={handleDeleteReport}
-            onOpenChat={(chatId) => openJyotishi(chatId)}
-            onDeleteChat={handleDeleteChat}
-            onNewChat={() => openJyotishi(null)}
+            onDeleteReport={(id) => void handleDeleteReport(id)}
+            onOpenChat={openJyotishi}
+            onClearChatHistory={() => void handleClearChatHistory()}
           />
         )}
 
         <section id="free-tools" className="section site-container">
           <div className="section-heading">
             <div className="eyebrow">A little curiosity. A deeper connection.</div>
-            <h2>Two paths to knowing yourself.</h2>
+            <h2>Two paths to Vedic self-discovery.</h2>
             <p>Start with your Jyotish blueprint. Continue your conversation with Jyotishi.</p>
           </div>
           <div className="tools-grid">
             <article className="tool-card">
               <div className="flex items-center justify-between">
                 <div className="tool-icon">
-                  <Hash />
+                  <Sparkles />
                 </div>
-                <span className="free-badge">✦ ASTROLOGY REPORT</span>
+                <span className="free-badge">✦ VEDIC REPORT</span>
               </div>
-              <span className="number-decoration" aria-hidden="true">
-                7
-              </span>
               <h3>Astrology Jyotish Report</h3>
               <p>
-                Receive a structured Vedic reading grounded in your birth date, approximate time,
-                and place of birth — auto-saved privately when logged in.
+                Receive an authentic Vedic reading grounded in your birth date, approximate time,
+                and place of birth — auto-saved to your private account when logged in.
               </p>
               <ul>
                 {[
@@ -602,7 +710,7 @@ function Index() {
                   <JyotishiAvatar size="sm" />
                   <span className="jyotishi-card-badge">Jyotishi • Vedic AI Astrologer</span>
                 </div>
-                <span className="free-badge">✦ LIVE AI CHAT</span>
+                <span className="free-badge">✦ GEMINI AI CHAT</span>
               </div>
               <h3>Meet Your AI Astrologer</h3>
               <p>
@@ -612,7 +720,7 @@ function Index() {
               <ul>
                 {[
                   "Remembers your Rashi, Nakshatra & Dasha automatically",
-                  "Private conversation history saved per account",
+                  "Private chat history stored per Supabase user account",
                   "Career, relationships, health & thoughtful Upaya",
                 ].map((text) => (
                   <li key={text}>
@@ -621,7 +729,7 @@ function Index() {
                   </li>
                 ))}
               </ul>
-              <Button variant="celestial" size="hero" onClick={() => openJyotishi()}>
+              <Button variant="celestial" size="hero" onClick={openJyotishi}>
                 Meet Your AI Astrologer <ArrowRight />
               </Button>
             </article>
@@ -639,23 +747,23 @@ function Index() {
               {[
                 {
                   icon: Fingerprint,
-                  title: "Uniquely your journey",
-                  text: "Personalised Vedic reports and reflection, not one-size-fits-all horoscopes.",
+                  title: "Authentic Jyotish blueprint",
+                  text: "Grounded in Janma Rashi, Lagna, Nakshatra, and Vimshottari Dasha traditions.",
                 },
                 {
                   icon: Compass,
                   title: "Wisdom, made simple",
-                  text: "Traditional Jyotish concepts, explained in language that feels clear and familiar.",
+                  text: "Classical Sanskrit concepts explained in language that feels clear and familiar.",
                 },
                 {
                   icon: MessageCircle,
                   title: "Space for your questions",
-                  text: "Consult Jyotishi anytime with your saved chart already in context.",
+                  text: "Consult Jyotishi anytime with your saved Vedic chart already in context.",
                 },
                 {
                   icon: Globe2,
                   title: "Wherever life takes you",
-                  text: "A calm, accessible experience on your phone, tablet, or computer.",
+                  text: "A calm, responsive experience on your phone, tablet, or computer.",
                 },
               ].map(({ icon: Icon, title, text }) => (
                 <div key={title}>
@@ -672,7 +780,7 @@ function Index() {
           <div className="section-heading">
             <div className="eyebrow">Your journey, simplified</div>
             <h2>A little about you. A world to explore.</h2>
-            <p>Three simple steps towards a fresh perspective.</p>
+            <p>Three simple steps towards a fresh Vedic perspective.</p>
           </div>
           <div className="steps">
             {[
@@ -684,12 +792,12 @@ function Index() {
               [
                 "02",
                 "Generate your Jyotish report",
-                "Explore your Rashi, Lagna, Nakshatra, Dasha, life insights, and Vedic remedies.",
+                "Explore your Janma Rashi, Lagna, Nakshatra, Vimshottari Dasha, life themes, and Upaya.",
               ],
               [
                 "03",
                 "Consult Jyotishi anytime",
-                "Log in to keep your reports saved privately and discuss them with Jyotishi in chat.",
+                "Log in to keep your reports and chat history saved privately in your account.",
               ],
             ].map(([number, title, text]) => (
               <div className="step" key={number}>
@@ -710,13 +818,13 @@ function Index() {
                 <Star /> A glimpse of your journey
               </div>
               <h2>
-                Small insights.
+                Classical wisdom.
                 <br />
-                <span className="text-cosmic">Meaningful discoveries.</span>
+                <span className="text-cosmic">Meaningful clarity.</span>
               </h2>
               <p>
-                A chart can be a starting point. A conversation with Jyotishi can open a new
-                perspective. Take a look at what exploring with Kundli AI feels like.
+                A Vedic chart opens a door for reflection. A conversation with Jyotishi brings
+                ancient principles into everyday life.
               </p>
               <Button variant="celestial" onClick={() => scrollToSection("jyotish-report")}>
                 Generate your own report <ArrowUpRight />
@@ -729,7 +837,7 @@ function Index() {
                   aria-pressed={preview === "report"}
                   onClick={() => setPreview("report")}
                 >
-                  <Hash />
+                  <Sparkles />
                   Jyotish report
                 </Button>
                 <Button
@@ -741,37 +849,46 @@ function Index() {
                   Jyotishi chat
                 </Button>
               </div>
-              <div className="sample-label">Illustrative example · Not your personal result</div>
+              <div className="sample-label">Illustrative example · Authentic Vedic Jyotish</div>
               {preview === "report" ? (
                 <>
-                  <div className="sample-numbers">
-                    <div>
-                      <strong>7</strong>
-                      <span>Life Path Number</span>
+                  <div className="vedic-preview-grid">
+                    <div className="vedic-preview-stat">
+                      <span className="vedic-stat-label">Janma Rashi</span>
+                      <strong>Vrishabha</strong>
+                      <span className="vedic-stat-sub">Moon Sign · Earth Element</span>
                     </div>
-                    <div>
-                      <strong>3</strong>
-                      <span>Birth Number</span>
+                    <div className="vedic-preview-stat">
+                      <span className="vedic-stat-label">Nakshatra</span>
+                      <strong>Rohini · Pada 2</strong>
+                      <span className="vedic-stat-sub">Birth Star · Chandra Ruled</span>
+                    </div>
+                    <div className="vedic-preview-stat vedic-preview-stat-wide">
+                      <span className="vedic-stat-label">Vimshottari Dasha</span>
+                      <strong>Guru Mahadasha · Shani Antardasha</strong>
+                      <span className="vedic-stat-sub">
+                        Traditional cycle of steady learning, responsibility, and inner growth
+                      </span>
                     </div>
                   </div>
-                  <h4>The Seeker. The Expressive Soul.</h4>
+                  <h4>Grounded Grace &amp; Steady Purpose</h4>
                   <p>
-                    Alongside traditional Janma Rashi, Nakshatra, and Vimshottari Dasha guidance,
-                    your Jyotish report blends clear reflection prompts for career, well-being,
-                    relationships, and gentle Upaya.
+                    In Vedic Jyotish, Vrishabha Rashi paired with Rohini Nakshatra reflects patience,
+                    creativity, and emotional steadiness. A Guru–Shani Dasha invites thoughtful
+                    planning alongside grounded daily Upaya.
                   </p>
                 </>
               ) : (
                 <>
                   <div className="sample-question">
-                    How should I focus my energy during this Dasha?
+                    How should I focus my energy during Guru Mahadasha?
                   </div>
                   <div className="sample-answer">
                     <JyotishiAvatar size="sm" className="shrink-0" />
                     <p>
-                      Namaste. Looking at your saved chart themes, steady creative discipline and
-                      mindful communication support your growth best. Would you like to explore
-                      career choices or simple daily Upaya next?
+                      Namaste. During Guru Mahadasha alongside Rohini Nakshatra themes, steady
+                      study, ethical leadership, and nurturing relationships bring lasting balance.
+                      Would you like gentle daily Upaya aligned with your chart?
                     </p>
                   </div>
                 </>
@@ -786,7 +903,7 @@ function Index() {
           <div>
             <Brand />
             <p>
-              Ancient wisdom meets a new perspective.
+              Ancient Vedic wisdom meets a new perspective.
               <br />A thoughtful space to explore the universe within.
             </p>
           </div>
@@ -796,7 +913,7 @@ function Index() {
               <Button variant="nav" onClick={() => scrollToSection("jyotish-report")}>
                 Generate My Report
               </Button>
-              <Button variant="nav" onClick={() => openJyotishi()}>
+              <Button variant="nav" onClick={openJyotishi}>
                 Meet Jyotishi
               </Button>
               {user && (
@@ -829,8 +946,8 @@ function Index() {
         <div className="footer-bottom">
           <span>© 2026 Kundli AI. Made for your journey.</span>
           <span>
-            Astrology and numerology are traditional frameworks for reflection, not scientifically
-            established predictions. Your future is yours to shape.
+            Vedic astrology is a traditional framework for reflection, not a scientifically
+            established method of prediction. Your future is yours to shape.
           </span>
         </div>
       </footer>
@@ -853,17 +970,15 @@ function Index() {
 
       {user && (
         <JyotishiChatDialog
-          key={`chat-${userKey ?? "guest"}`}
+          key={`chat-${userId ?? "guest"}`}
           open={chatOpen}
           onOpenChange={setChatOpen}
           userName={user.name}
-          birthDetails={resolvedUserData.birthDetails}
-          reports={resolvedUserData.reports}
-          chats={resolvedUserData.chats}
-          activeChatId={activeChatId}
-          onSelectChat={setActiveChatId}
-          onUpsertChat={handleUpsertChat}
-          onDeleteChat={handleDeleteChat}
+          birthDetails={savedBirthDetails}
+          reports={reports}
+          messages={chatMessages}
+          onAppendMessage={handleAppendChatMessage}
+          onClearHistory={handleClearChatHistory}
         />
       )}
     </div>
