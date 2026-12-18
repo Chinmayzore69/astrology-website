@@ -10,11 +10,13 @@ import {
   Hash,
   Heart,
   LockKeyhole,
+  LogOut,
   Menu,
   MessageCircle,
   Orbit,
   ShieldCheck,
   Star,
+  User,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -25,6 +27,8 @@ import {
   AccordionTrigger,
 } from "@/components/ui/accordion";
 import { KundliEntry, type Entry } from "@/components/kundli-entry";
+import { AuthDialog, type AuthMode } from "@/components/auth-dialog";
+import { useAuth } from "@/contexts/AuthContext";
 import cosmicArt from "@/assets/cosmic-background.jpg";
 import { VedicWheel } from "@/components/vedic-wheel";
 
@@ -84,18 +88,30 @@ const faqs = [
 function Brand() {
   return (
     <span className="logo">
-      <Orbit className="logo-icon" strokeWidth={1.2} />
-      <span>
-        Kundli <span className="logo-ai">AI</span>
-      </span>
+      <img
+        className="logo-img"
+        src="/Kundli AI  Logo.png"
+        alt="Kundli AI"
+        width={1983}
+        height={793}
+        decoding="async"
+        fetchPriority="high"
+      />
     </span>
   );
 }
 function Index() {
+  const { user, signOut } = useAuth();
   const [entry, setEntry] = useState<Entry>(null);
   const [menu, setMenu] = useState(false);
   const [preview, setPreview] = useState("report");
   const [active, setActive] = useState("Home");
+  const [authOpen, setAuthOpen] = useState(false);
+  const [authMode, setAuthMode] = useState<AuthMode>("signup");
+  const openAuth = (mode: AuthMode) => {
+    setAuthMode(mode);
+    setAuthOpen(true);
+  };
   const navigate = (label: string) => {
     setMenu(false);
     setActive(label);
@@ -114,7 +130,7 @@ function Index() {
     <div>
       <header className="site-nav">
         <div className="site-container flex h-full items-center justify-between gap-5">
-          <Button asChild variant="nav" className="p-0">
+          <Button asChild variant="nav" className="h-auto p-0">
             <a href="#home" aria-label="Kundli AI home">
               <Brand />
             </a>
@@ -132,13 +148,28 @@ function Index() {
               </Button>
             ))}
           </nav>
-          <Button
-            variant="celestial"
-            className="hidden text-xs lg:inline-flex"
-            onClick={() => setEntry("account")}
-          >
-            Begin your journey <ArrowUpRight />
-          </Button>
+          {user ? (
+            <div className="hidden items-center gap-3 lg:flex">
+              <div className="user-chip" title={user.email}>
+                <span className="user-avatar">
+                  <User />
+                </span>
+                <span className="user-name">{user.name.split(" ")[0]}</span>
+              </div>
+              <Button variant="celestial" className="text-xs" onClick={signOut}>
+                <LogOut />
+                Log Out
+              </Button>
+            </div>
+          ) : (
+            <Button
+              variant="celestial"
+              className="hidden text-xs lg:inline-flex"
+              onClick={() => openAuth("signup")}
+            >
+              Begin your journey <ArrowUpRight />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"
@@ -162,6 +193,37 @@ function Index() {
                 {label}
               </Button>
             ))}
+            {user ? (
+              <div className="mobile-auth">
+                <div className="user-chip" title={user.email}>
+                  <span className="user-avatar">
+                    <User />
+                  </span>
+                  <span className="user-name">{user.name}</span>
+                </div>
+                <Button variant="celestial" className="mt-2 w-full" onClick={() => { signOut(); setMenu(false); }}>
+                  <LogOut />
+                  Log Out
+                </Button>
+              </div>
+            ) : (
+              <div className="mobile-auth">
+                <Button
+                  variant="cosmic"
+                  className="w-full"
+                  onClick={() => { openAuth("signup"); setMenu(false); }}
+                >
+                  Create account <ArrowRight />
+                </Button>
+                <Button
+                  variant="nav"
+                  className="w-full justify-start"
+                  onClick={() => { openAuth("login"); setMenu(false); }}
+                >
+                  Log in
+                </Button>
+              </div>
+            )}
           </nav>
         )}
       </header>
@@ -492,23 +554,42 @@ function Index() {
               <Orbit />
               Your next chapter
             </div>
-            <h2>Your Cosmic Journey Starts Here.</h2>
-            <p>Create your account to save your reports and continue your conversations.</p>
-            <div className="account-actions">
-              <Button variant="cosmic" size="hero" onClick={() => setEntry("account")}>
-                Sign up with email <ArrowRight />
-              </Button>
-              <Button variant="celestial" size="hero" onClick={() => setEntry("account")}>
-                <Globe2 />
-                Continue with Google
-              </Button>
-              <Button variant="nav" size="hero" onClick={() => setEntry("account")}>
-                Sign in with email <ArrowUpRight />
-              </Button>
-            </div>
-            <p className="mt-4 text-xs">
-              Accounts and saved journeys are coming soon. Explore free numerology today.
-            </p>
+            {user ? (
+              <>
+                <h2>Welcome back, {user.name.split(" ")[0]}.</h2>
+                <p>You're signed in. Your saved reports and conversations are ready when you are.</p>
+                <div className="account-actions">
+                  <Button variant="cosmic" size="hero" onClick={() => setEntry("numerology")}>
+                    Get My Free Numerology Report <ArrowRight />
+                  </Button>
+                  <Button variant="celestial" size="hero" onClick={signOut}>
+                    <LogOut />
+                    Log Out
+                  </Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <h2>Your Cosmic Journey Starts Here.</h2>
+                <p>Create your account to save your reports and continue your conversations.</p>
+                <div className="account-actions">
+                  <Button variant="cosmic" size="hero" onClick={() => openAuth("signup")}>
+                    Sign up with email <ArrowRight />
+                  </Button>
+                  <Button variant="celestial" size="hero" onClick={() => openAuth("signup")}>
+                    <Globe2 />
+                    Continue with Google
+                  </Button>
+                  <Button variant="nav" size="hero" onClick={() => openAuth("login")}>
+                    Sign in with email <ArrowUpRight />
+                  </Button>
+                </div>
+                <p className="mt-4 text-xs">
+                  Accounts are stored securely on this device. Connect Supabase or Firebase to enable
+                  cross-device sync.
+                </p>
+              </>
+            )}
           </div>
         </section>
       </main>
@@ -565,6 +646,12 @@ function Index() {
         </div>
       </footer>
       <KundliEntry entry={entry} onChange={setEntry} />
+      <AuthDialog
+        open={authOpen}
+        mode={authMode}
+        onOpenChange={setAuthOpen}
+        onModeChange={setAuthMode}
+      />
     </div>
   );
 }

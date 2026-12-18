@@ -114,7 +114,8 @@
   border-bottom: 1px solid var(--border);
   background: color-mix(in oklab, var(--background) 88%, transparent);
   backdrop-filter: blur(16px);
-  position: relative;
+  position: sticky;
+  top: 0;
   z-index: 20;
 }
 .logo {
@@ -130,6 +131,12 @@
   color: var(--gold);
   width: 33px;
   height: 33px;
+}
+.logo-img {
+  display: block;
+  height: 60px;
+  width: auto;
+  object-fit: contain;
 }
 .logo-ai {
   color: var(--primary);
@@ -837,6 +844,170 @@
   font-size: 12px;
   line-height: 1.6;
 }
+/* ─────────────────────────────────────────────────────────────────────────
+   Auth: navbar user chip
+   ───────────────────────────────────────────────────────────────────────── */
+.user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 12px 5px 5px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--card) 70%, transparent);
+}
+.user-avatar {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--gradient-button);
+  color: var(--primary-foreground);
+}
+.user-avatar svg {
+  width: 15px;
+  height: 15px;
+}
+.user-name {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--foreground);
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mobile-auth {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mobile-auth .user-name {
+  max-width: none;
+}
+/* ─────────────────────────────────────────────────────────────────────────
+   Auth: dialog (tabs, password field, remember me, divider, google button)
+   ───────────────────────────────────────────────────────────────────────── */
+.auth-dialog {
+  max-width: 440px;
+}
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+}
+.auth-tabs button {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  border: none;
+  transition: background 160ms, color 160ms;
+}
+.auth-tabs button:hover {
+  color: var(--foreground);
+}
+.auth-tabs button.active {
+  background: var(--accent);
+  color: var(--foreground);
+  box-shadow: var(--shadow-glow);
+}
+.password-field {
+  position: relative;
+}
+.password-field input {
+  padding-right: 44px;
+}
+.password-toggle {
+  position: absolute;
+  top: 50%;
+  right: 10px;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  border-radius: 6px;
+}
+.password-toggle:hover {
+  color: var(--foreground);
+  background: var(--accent);
+}
+.password-toggle svg {
+  width: 16px;
+  height: 16px;
+}
+.password-hint {
+  font-size: 11px;
+  color: var(--muted-foreground);
+}
+.auth-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block: 4px 16px;
+}
+.auth-remember {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  user-select: none;
+}
+.auth-link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 12px;
+  color: var(--primary);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.auth-link:hover {
+  color: var(--cyan);
+}
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-block: 18px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+}
+.auth-divider::before,
+.auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.google-button {
+  justify-content: center;
+  gap: 10px;
+}
+.google-button svg {
+  width: 16px;
+  height: 16px;
+}
 .modal-note {
   font-size: 11px;
   color: var(--muted-foreground);
@@ -905,6 +1076,9 @@
   }
   .logo {
     font-size: 21px;
+  }
+  .logo-img {
+    height: 46px;
   }
   .mobile-nav {
     top: 72px;
