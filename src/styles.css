@@ -1254,6 +1254,763 @@
     font-size: 10px;
   }
 }
+/* ─────────────────────────────────────────────────────────────────────────
+   Top Login / Sign-Up & Dashboard Bar
+   ───────────────────────────────────────────────────────────────────────── */
+.account-section-top {
+  padding-block: 38px;
+  border-top: none;
+}
+.account-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+.account-section-top h2 {
+  font-size: 26px;
+  margin-block: 10px 6px;
+}
+.account-actions-inline {
+  margin-top: 0;
+  justify-content: flex-end;
+}
+.auth-notice {
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in oklab, var(--gold) 45%, transparent);
+  background: color-mix(in oklab, var(--gold) 10%, transparent);
+  color: var(--gold);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Animated Jyotishi Portrait Avatar
+   ───────────────────────────────────────────────────────────────────────── */
+@keyframes jyotishiFloat {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.02);
+  }
+}
+@keyframes jyotishiAuraPulse {
+  0%,
+  100% {
+    opacity: 0.48;
+    transform: scale(0.96);
+  }
+  50% {
+    opacity: 0.82;
+    transform: scale(1.08);
+  }
+}
+@keyframes jyotishiThinkingPulse {
+  0%,
+  100% {
+    opacity: 0.72;
+    transform: scale(1);
+    box-shadow:
+      0 0 18px color-mix(in oklab, var(--primary) 60%, transparent),
+      0 0 34px color-mix(in oklab, var(--gold) 35%, transparent);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.14);
+    box-shadow:
+      0 0 30px color-mix(in oklab, var(--cyan) 65%, transparent),
+      0 0 48px color-mix(in oklab, var(--primary) 55%, transparent);
+  }
+}
+@keyframes jyotishiSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes thinkingBounce {
+  0%,
+  80%,
+  100% {
+    transform: scale(0.65);
+    opacity: 0.45;
+  }
+  40% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+.jyotishi-avatar {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  animation: jyotishiFloat 4.8s ease-in-out infinite;
+}
+.jyotishi-avatar-sm {
+  width: 44px;
+  height: 44px;
+}
+.jyotishi-avatar-md {
+  width: 68px;
+  height: 68px;
+}
+.jyotishi-avatar-lg {
+  width: 112px;
+  height: 112px;
+}
+.jyotishi-aura {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--gold) 38%, transparent) 0%,
+    color-mix(in oklab, var(--primary) 42%, transparent) 48%,
+    transparent 74%
+  );
+  filter: blur(8px);
+  animation: jyotishiAuraPulse 4s ease-in-out infinite;
+  pointer-events: none;
+}
+.jyotishi-orbit-ring {
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1px dashed color-mix(in oklab, var(--gold) 50%, transparent);
+  opacity: 0.5;
+  animation: jyotishiSpin 22s linear infinite;
+  pointer-events: none;
+}
+.jyotishi-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 2px solid color-mix(in oklab, var(--gold) 65%, var(--primary));
+  background: var(--card);
+  box-shadow: 0 0 18px color-mix(in oklab, var(--primary) 35%, transparent);
+}
+.jyotishi-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 20%;
+  display: block;
+}
+.jyotishi-avatar.is-thinking .jyotishi-aura {
+  animation: jyotishiThinkingPulse 1.5s ease-in-out infinite;
+}
+.jyotishi-avatar.is-thinking .jyotishi-orbit-ring {
+  opacity: 0.95;
+  border-color: var(--cyan);
+  animation: jyotishiSpin 5s linear infinite;
+}
+.jyotishi-status-dot {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--cyan);
+  border: 2px solid var(--background);
+  box-shadow: 0 0 10px var(--cyan);
+}
+.jyotishi-card-badge {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--cyan);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Astrology Jyotish Report Generator & Formatted Report
+   ───────────────────────────────────────────────────────────────────────── */
+.jyotish-workspace {
+  display: grid;
+  gap: 24px;
+}
+.jyotish-form-card,
+.jyotish-report-card,
+.jyotish-loading-card,
+.history-panel {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--gradient-card);
+  box-shadow: var(--shadow-card);
+  padding: 28px;
+}
+.jyotish-form-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.jyotish-form-head h3 {
+  font-size: 20px;
+  font-weight: 500;
+}
+.jyotish-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 22px;
+}
+.field-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 500;
+}
+.field-label svg {
+  color: var(--gold);
+}
+.time-unknown-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  user-select: none;
+}
+.time-unknown-note {
+  font-size: 11px;
+  color: var(--gold);
+  line-height: 1.6;
+  margin-top: 2px;
+}
+.jyotish-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 24px;
+}
+.jyotish-alert {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 6px;
+  border: 1px solid color-mix(in oklab, var(--destructive) 45%, transparent);
+  background: color-mix(in oklab, var(--destructive) 12%, transparent);
+  color: var(--foreground);
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.jyotish-loading-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  padding-block: 44px;
+}
+.jyotish-loading-card h3 {
+  font-size: 20px;
+  color: var(--gold);
+}
+.jyotish-loading-card p {
+  max-width: 460px;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  line-height: 1.7;
+}
+.jyotish-report-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.jyotish-report-header h3 {
+  font-size: 24px;
+  font-weight: 500;
+  margin-top: 4px;
+}
+.report-meta {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  margin-top: 3px;
+}
+.report-numbers {
+  display: flex;
+  gap: 18px;
+}
+.report-numbers > div {
+  padding: 10px 16px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+  text-align: center;
+  min-width: 82px;
+}
+.report-numbers strong {
+  display: block;
+  font: 26px var(--font-display);
+  color: var(--primary);
+  line-height: 1.1;
+}
+.report-numbers span {
+  display: block;
+  font-size: 10px;
+  color: var(--muted-foreground);
+  margin-top: 4px;
+}
+.jyotish-report-body {
+  padding-block: 24px;
+}
+.jyotish-report-footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.report-saved-note {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--success);
+}
+
+/* Safe Markdown formatting */
+.formatted-text {
+  display: grid;
+  gap: 10px;
+  font-size: 13.5px;
+  line-height: 1.75;
+  color: var(--foreground);
+}
+.formatted-h2 {
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--gold);
+  margin-top: 10px;
+}
+.formatted-h3 {
+  font-family: var(--font-display);
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--cyan);
+  margin-top: 6px;
+}
+.formatted-p {
+  color: color-mix(in oklab, var(--foreground) 92%, var(--muted-foreground));
+}
+.formatted-list {
+  display: grid;
+  gap: 6px;
+  padding-left: 20px;
+  color: color-mix(in oklab, var(--foreground) 90%, var(--muted-foreground));
+}
+.formatted-ul {
+  list-style: disc;
+}
+.formatted-ol {
+  list-style: decimal;
+}
+.formatted-hr {
+  border: 0;
+  border-top: 1px solid var(--border);
+  margin-block: 8px;
+}
+.formatted-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  background: var(--background);
+  padding: 2px 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Saved Reports & History (Logged-in only)
+   ───────────────────────────────────────────────────────────────────────── */
+.history-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+.history-panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+}
+.history-panel-head h3 {
+  font-size: 17px;
+  font-weight: 500;
+}
+.history-count {
+  font-size: 11px;
+  color: var(--gold);
+  border: 1px solid color-mix(in oklab, var(--gold) 35%, transparent);
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.history-empty {
+  padding: 22px 12px;
+  text-align: center;
+  color: var(--muted-foreground);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.history-list {
+  display: grid;
+  gap: 10px;
+}
+.history-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: color-mix(in oklab, var(--background) 70%, transparent);
+  padding: 4px 6px 4px 4px;
+  transition: border-color 160ms, background 160ms;
+}
+.history-item:hover,
+.history-item.is-active {
+  border-color: var(--primary);
+  background: var(--accent);
+}
+.history-item-main {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 8px 10px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.history-item-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history-item-meta {
+  display: block;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.history-delete {
+  color: var(--muted-foreground);
+  flex-shrink: 0;
+}
+.history-delete:hover {
+  color: var(--destructive);
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Jyotishi AI Astrologer Chat Dialog
+   ───────────────────────────────────────────────────────────────────────── */
+.jyotishi-dialog {
+  max-width: min(1040px, calc(100vw - 2rem)) !important;
+  width: 100%;
+  height: min(760px, calc(100dvh - 2rem));
+  padding: 0 !important;
+  gap: 0 !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column;
+}
+.jyotishi-shell {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  height: 100%;
+  min-height: 0;
+  position: relative;
+}
+.jyotishi-sidebar {
+  border-right: 1px solid var(--border);
+  background: color-mix(in oklab, var(--background) 85%, var(--card));
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.jyotishi-sidebar-head {
+  padding: 16px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.jyotishi-sidebar-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.jyotishi-sidebar-empty {
+  padding: 18px 10px;
+  font-size: 11px;
+  color: var(--muted-foreground);
+  text-align: center;
+  line-height: 1.6;
+}
+.jyotishi-chat-row {
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  transition: background 150ms, border-color 150ms;
+}
+.jyotishi-chat-row:hover,
+.jyotishi-chat-row.is-active {
+  background: var(--accent);
+  border-color: var(--border);
+}
+.jyotishi-chat-btn {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 8px;
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.jyotishi-chat-del {
+  padding: 6px 8px;
+  border: none;
+  background: transparent;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.jyotishi-chat-del:hover {
+  color: var(--destructive);
+}
+.jyotishi-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--card);
+}
+.jyotishi-header {
+  padding: 14px 48px 14px 18px;
+  border-bottom: 1px solid var(--border);
+  background: color-mix(in oklab, var(--background) 65%, var(--card));
+}
+.jyotishi-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--gold);
+  border: 1px solid color-mix(in oklab, var(--gold) 45%, transparent);
+  background: color-mix(in oklab, var(--gold) 10%, transparent);
+}
+.jyotishi-status {
+  font-size: 11px;
+  color: var(--muted-foreground);
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jyotishi-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+}
+.jyotishi-welcome {
+  margin: auto;
+  max-width: 520px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding-block: 16px;
+}
+.jyotishi-welcome h3 {
+  font-size: 22px;
+  font-weight: 500;
+}
+.jyotishi-welcome p {
+  font-size: 13px;
+  color: var(--muted-foreground);
+  line-height: 1.75;
+}
+.jyotishi-starters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+}
+.jyotishi-starter-btn {
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: color-mix(in oklab, var(--background) 70%, transparent);
+  color: var(--foreground);
+  font-size: 12px;
+  cursor: pointer;
+  transition: border-color 160ms, background 160ms;
+}
+.jyotishi-starter-btn:hover {
+  border-color: var(--primary);
+  background: var(--accent);
+}
+.jyotishi-msg {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 88%;
+}
+.jyotishi-msg-user {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+}
+.jyotishi-msg-assistant {
+  align-self: flex-start;
+}
+.jyotishi-bubble {
+  padding: 12px 15px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.65;
+  border: 1px solid var(--border);
+}
+.jyotishi-msg-user .jyotishi-bubble {
+  background: var(--gradient-button);
+  color: var(--primary-foreground);
+  border-color: color-mix(in oklab, var(--primary) 75%, var(--foreground));
+}
+.jyotishi-msg-assistant .jyotishi-bubble {
+  background: color-mix(in oklab, var(--background) 80%, transparent);
+  color: var(--foreground);
+}
+.jyotishi-thinking-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--gold);
+  font-size: 12px;
+}
+.thinking-dots {
+  display: inline-flex;
+  gap: 4px;
+}
+.thinking-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cyan);
+  animation: thinkingBounce 1.2s ease-in-out infinite;
+}
+.thinking-dots span:nth-child(2) {
+  animation-delay: 0.16s;
+}
+.thinking-dots span:nth-child(3) {
+  animation-delay: 0.32s;
+}
+.jyotishi-composer {
+  padding: 14px 16px;
+  border-top: 1px solid var(--border);
+  background: color-mix(in oklab, var(--background) 75%, var(--card));
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.jyotishi-composer textarea {
+  flex: 1;
+  min-height: 44px;
+  max-height: 120px;
+  resize: none;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  padding: 11px 13px;
+  font-size: 13px;
+  line-height: 1.45;
+  font-family: var(--font-sans);
+}
+.jyotishi-composer textarea:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+@media (max-width: 767px) {
+  .account-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .account-actions-inline {
+    justify-content: flex-start;
+  }
+  .jyotish-form-grid,
+  .history-grid {
+    grid-template-columns: 1fr;
+  }
+  .jyotish-form-card,
+  .jyotish-report-card,
+  .history-panel {
+    padding: 20px;
+  }
+  .report-saved-note {
+    margin-left: 0;
+  }
+  .jyotishi-shell {
+    grid-template-columns: 1fr;
+  }
+  .jyotishi-sidebar {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 260px;
+    z-index: 15;
+    transform: translateX(-100%);
+    transition: transform 200ms ease;
+    box-shadow: var(--shadow-card);
+  }
+  .jyotishi-sidebar.is-open {
+    transform: translateX(0);
+  }
+  .jyotishi-msg {
+    max-width: 96%;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

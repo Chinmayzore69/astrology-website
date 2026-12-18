@@ -15,7 +15,6 @@ export type Entry =
   | "astrologer"
   | "birth-chart"
   | "account"
-  | "privacy"
   | "terms"
   | "contact"
   | "about"
@@ -92,7 +91,6 @@ export function KundliEntry({
     astrologer: "Meet your AI astrologer",
     "birth-chart": "Your birth chart, thoughtfully explained",
     account: "Your cosmic journey starts here.",
-    privacy: "Your details belong to you.",
     terms: "A thoughtful approach to cosmic wisdom",
     contact: "Get in touch",
     about: "Ancient wisdom. A new perspective.",
@@ -300,25 +298,6 @@ export function KundliEntry({
             <Button variant="cosmic" onClick={() => onChange("numerology")}>
               Explore without an account <ArrowRight />
             </Button>
-          </div>
-        )}
-        {entry === "privacy" && (
-          <div className="space-y-3 modal-note">
-            <p>
-              This initial version uses your name and date of birth only inside the current page to
-              calculate your report. We do not send these details to an AI service or save reports
-              or conversations.
-            </p>
-            <p>
-              Closing the page or reloading clears the report. Use “Edit details” to replace the
-              details within this session. Account storage and saved-data deletion controls are not
-              available yet; their privacy terms will be added before launch.
-            </p>
-            <p>
-              The hosting platform may process ordinary technical access information. This is an
-              initial privacy notice, not a claim that the site uses no technical logging.
-            </p>
-            <p>A verified support contact has not been supplied yet.</p>
           </div>
         )}
         {entry === "terms" && (

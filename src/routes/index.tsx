@@ -1,36 +1,46 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
   Check,
+  Clock,
   Compass,
   Fingerprint,
   Globe2,
   Hash,
   Heart,
-  LockKeyhole,
   LogOut,
   Menu,
   MessageCircle,
   Orbit,
   ShieldCheck,
+  Sparkles,
   Star,
   User,
   X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Accordion,
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from "@/components/ui/accordion";
 import { KundliEntry, type Entry } from "@/components/kundli-entry";
 import { AuthDialog, type AuthMode } from "@/components/auth-dialog";
-import { useAuth } from "@/contexts/AuthContext";
-import cosmicArt from "@/assets/cosmic-background.jpg";
+import { JyotishReportSection } from "@/components/jyotish-report-section";
+import { SavedHistorySection } from "@/components/saved-history-section";
+import { JyotishiChatDialog } from "@/components/jyotishi-chat-dialog";
+import { JyotishiAvatar } from "@/components/jyotishi-avatar";
 import { VedicWheel } from "@/components/vedic-wheel";
+import { useAuth } from "@/contexts/AuthContext";
+import {
+  createEmptyUserData,
+  deleteChatForUser,
+  deleteReportForUser,
+  loadUserJyotishData,
+  saveReportForUser,
+  upsertChatForUser,
+  type ChatConversation,
+  type SavedJyotishReport,
+  type UserJyotishData,
+} from "@/lib/jyotish-storage";
+import cosmicArt from "@/assets/cosmic-background.jpg";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -39,13 +49,13 @@ export const Route = createFileRoute("/")({
       {
         name: "description",
         content:
-          "Discover your free numerology profile and explore Vedic astrology with Kundli AI. Ancient wisdom, thoughtful insights, and a new perspective.",
+          "Generate your personalized Astrology Jyotish Report and consult Jyotishi, your Vedic AI Astrologer, with Kundli AI.",
       },
       { property: "og:title", content: "Kundli AI — Discover yourself through stars and numbers" },
       {
         property: "og:description",
         content:
-          "Your cosmic journey starts with self-discovery. Explore free numerology and traditional Vedic wisdom.",
+          "Ancient Vedic wisdom, personalized Jyotish reports, and live guidance with Jyotishi.",
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
@@ -54,36 +64,16 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-const faqs = [
-  [
-    "What is Kundli AI?",
-    "Kundli AI is a thoughtful space to explore traditional Vedic astrology and numerology for reflection and self-discovery. This initial version includes a free, calculated numerology report; live AI and birth charts are planned.",
-  ],
-  [
-    "Is the numerology report really free?",
-    "Yes. Enter your full name and date of birth to get your Life Path and Birth Numbers, the calculation method, and traditional reflection prompts. No email or account is required.",
-  ],
-  [
-    "How does the AI astrologer work?",
-    "Live AI is not connected in this preview. Once available, it will explain traditional concepts conversationally and use verified chart calculations for chart-specific answers, rather than inventing planetary positions.",
-  ],
-  [
-    "What birth details are required?",
-    "Numerology needs only your name and date of birth. A future birth chart will need your birth date, time, and birthplace. Unknown birth times will be handled with clearly explained limitations.",
-  ],
-  [
-    "Can I save my reports?",
-    "Not to an account yet. You can copy your numerology report now. Accounts and saved reports are planned for a future release.",
-  ],
-  [
-    "Is my information private?",
-    "Your numerology details are processed only in the current page and are not sent to an AI service or saved as a report. Reloading clears them. Read the initial privacy notice for the scope of this preview.",
-  ],
-  [
-    "Can astrology predict my future with certainty?",
-    "No. Astrology and numerology are traditional or spiritual frameworks for reflection, not scientifically established prediction methods. Your decisions and circumstances matter; no outcome is guaranteed.",
-  ],
-];
+const EMPTY_GUEST_DATA: UserJyotishData = {
+  version: 1,
+  userKey: "",
+  birthDetails: null,
+  reports: [],
+  chats: [],
+};
+
+const JYOTISHI_LOGIN_PROMPT =
+  "Please log in or sign up first to consult Jyotishi, your AI Astrologer.";
 
 function Brand() {
   return (
@@ -100,32 +90,162 @@ function Brand() {
     </span>
   );
 }
+
 function Index() {
   const { user, signOut } = useAuth();
+  const userKey = user ? user.email.trim().toLowerCase() : null;
+
   const [entry, setEntry] = useState<Entry>(null);
   const [menu, setMenu] = useState(false);
   const [preview, setPreview] = useState("report");
   const [active, setActive] = useState("Home");
+
+  // Auth modal & Jyotishi gate state
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode>("signup");
-  const openAuth = (mode: AuthMode) => {
+  const [authNotice, setAuthNotice] = useState("");
+  const [inlineNotice, setInlineNotice] = useState("");
+  const pendingJyotishiRef = useRef(false);
+
+  // Per-user isolated state (cleared immediately on logout or user switch)
+  const [userData, setUserData] = useState<UserJyotishData>(EMPTY_GUEST_DATA);
+  const [activeReport, setActiveReport] = useState<SavedJyotishReport | null>(null);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [activeChatId, setActiveChatId] = useState<string | null>(null);
+
+  // Strictly load ONLY the active logged-in user's isolated data whenever identity changes.
+  useEffect(() => {
+    if (!userKey) {
+      setUserData(EMPTY_GUEST_DATA);
+      setActiveReport(null);
+      setActiveChatId(null);
+      setChatOpen(false);
+      return;
+    }
+    const loaded = loadUserJyotishData(userKey);
+    setUserData(loaded);
+    setActiveReport(loaded.reports[0] ?? null);
+    setActiveChatId(loaded.chats[0]?.id ?? null);
+    setInlineNotice("");
+    setAuthNotice("");
+  }, [userKey]);
+
+  const scrollToSection = (id: string) => {
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+  };
+
+  const openAuth = (mode: AuthMode, notice = "") => {
     setAuthMode(mode);
+    setAuthNotice(notice);
     setAuthOpen(true);
   };
+
+  const handleAuthSuccess = () => {
+    setAuthNotice("");
+    setInlineNotice("");
+    if (pendingJyotishiRef.current) {
+      pendingJyotishiRef.current = false;
+      setActive("AI Astrologer");
+      setChatOpen(true);
+      return;
+    }
+    // Go directly to the main home/dashboard section (no extra onboarding page).
+    setActive("Home");
+    scrollToSection("home");
+  };
+
+  const handleLogout = () => {
+    // Immediately wipe all in-memory user data so zero state can leak to the next user.
+    pendingJyotishiRef.current = false;
+    setChatOpen(false);
+    setActiveChatId(null);
+    setActiveReport(null);
+    setUserData(EMPTY_GUEST_DATA);
+    setAuthNotice("");
+    setInlineNotice("");
+    setMenu(false);
+    setActive("Home");
+    signOut();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const openJyotishi = (chatId?: string | null) => {
+    setMenu(false);
+    if (!user) {
+      pendingJyotishiRef.current = true;
+      setInlineNotice(JYOTISHI_LOGIN_PROMPT);
+      scrollToSection("account");
+      openAuth("login", JYOTISHI_LOGIN_PROMPT);
+      return;
+    }
+    setActive("AI Astrologer");
+    if (chatId !== undefined) {
+      setActiveChatId(chatId);
+    }
+    setChatOpen(true);
+  };
+
+  const handleReportGenerated = (report: SavedJyotishReport) => {
+    setActiveReport(report);
+    if (!userKey) return;
+    const saved = saveReportForUser(userKey, report);
+    setUserData(saved);
+  };
+
+  const handleDeleteReport = (reportId: string) => {
+    if (!userKey) return;
+    const updated = deleteReportForUser(userKey, reportId);
+    setUserData(updated);
+    if (activeReport?.id === reportId) {
+      setActiveReport(updated.reports[0] ?? null);
+    }
+  };
+
+  const handleOpenSavedReport = (report: SavedJyotishReport) => {
+    setActiveReport(report);
+    setActive("Jyotish Report");
+    scrollToSection("jyotish-report");
+  };
+
+  const handleUpsertChat = (chat: ChatConversation) => {
+    if (!userKey) return;
+    const updated = upsertChatForUser(userKey, chat);
+    setUserData(updated);
+  };
+
+  const handleDeleteChat = (chatId: string) => {
+    if (!userKey) return;
+    const updated = deleteChatForUser(userKey, chatId);
+    setUserData(updated);
+    if (activeChatId === chatId) {
+      setActiveChatId(updated.chats[0]?.id ?? null);
+    }
+  };
+
+  const navItems = user
+    ? ["Home", "Jyotish Report", "AI Astrologer", "Saved History", "How It Works"]
+    : ["Home", "Jyotish Report", "AI Astrologer", "How It Works"];
+
   const navigate = (label: string) => {
     setMenu(false);
     setActive(label);
-    if (label === "Birth Chart") {
-      setEntry("birth-chart");
+    if (label === "AI Astrologer") {
+      openJyotishi();
       return;
     }
-    document
-      .getElementById(
-        label === "Home" ? "home" : label === "How It Works" ? "how-it-works" : "free-tools",
-      )
-      ?.scrollIntoView({ behavior: "smooth" });
-    if (label === "AI Astrologer") setEntry("astrologer");
+    const targetId =
+      label === "Home"
+        ? "home"
+        : label === "Jyotish Report"
+          ? "jyotish-report"
+          : label === "Saved History"
+            ? "saved-history"
+            : "how-it-works";
+    scrollToSection(targetId);
   };
+
+  const resolvedUserData = userKey ? userData : createEmptyUserData("guest");
+
   return (
     <div>
       <header className="site-nav">
@@ -136,7 +256,7 @@ function Index() {
             </a>
           </Button>
           <nav className="hidden items-center gap-1 lg:flex" aria-label="Main navigation">
-            {["Home", "Numerology", "AI Astrologer", "Birth Chart", "How It Works"].map((label) => (
+            {navItems.map((label) => (
               <Button
                 key={label}
                 variant="nav"
@@ -156,19 +276,34 @@ function Index() {
                 </span>
                 <span className="user-name">{user.name.split(" ")[0]}</span>
               </div>
-              <Button variant="celestial" className="text-xs" onClick={signOut}>
+              <Button variant="celestial" className="text-xs" onClick={handleLogout}>
                 <LogOut />
                 Log Out
               </Button>
             </div>
           ) : (
-            <Button
-              variant="celestial"
-              className="hidden text-xs lg:inline-flex"
-              onClick={() => openAuth("signup")}
-            >
-              Begin your journey <ArrowUpRight />
-            </Button>
+            <div className="hidden items-center gap-2 lg:flex">
+              <Button
+                variant="nav"
+                className="text-xs"
+                onClick={() => {
+                  pendingJyotishiRef.current = false;
+                  openAuth("login");
+                }}
+              >
+                Log In
+              </Button>
+              <Button
+                variant="celestial"
+                className="text-xs"
+                onClick={() => {
+                  pendingJyotishiRef.current = false;
+                  openAuth("signup");
+                }}
+              >
+                Sign Up <ArrowUpRight />
+              </Button>
+            </div>
           )}
           <Button
             variant="ghost"
@@ -183,7 +318,7 @@ function Index() {
         </div>
         {menu && (
           <nav className="mobile-nav" aria-label="Mobile navigation">
-            {["Home", "Numerology", "AI Astrologer", "Birth Chart", "How It Works"].map((label) => (
+            {navItems.map((label) => (
               <Button
                 variant="nav"
                 className="justify-start"
@@ -201,7 +336,7 @@ function Index() {
                   </span>
                   <span className="user-name">{user.name}</span>
                 </div>
-                <Button variant="celestial" className="mt-2 w-full" onClick={() => { signOut(); setMenu(false); }}>
+                <Button variant="celestial" className="mt-2 w-full" onClick={handleLogout}>
                   <LogOut />
                   Log Out
                 </Button>
@@ -211,14 +346,22 @@ function Index() {
                 <Button
                   variant="cosmic"
                   className="w-full"
-                  onClick={() => { openAuth("signup"); setMenu(false); }}
+                  onClick={() => {
+                    pendingJyotishiRef.current = false;
+                    openAuth("signup");
+                    setMenu(false);
+                  }}
                 >
                   Create account <ArrowRight />
                 </Button>
                 <Button
                   variant="nav"
                   className="w-full justify-start"
-                  onClick={() => { openAuth("login"); setMenu(false); }}
+                  onClick={() => {
+                    pendingJyotishiRef.current = false;
+                    openAuth("login");
+                    setMenu(false);
+                  }}
                 >
                   Log in
                 </Button>
@@ -227,6 +370,7 @@ function Index() {
           </nav>
         )}
       </header>
+
       <main>
         <section id="home" className="hero">
           <img
@@ -251,27 +395,33 @@ function Index() {
                 and <span className="text-cosmic">Numbers.</span>
               </h1>
               <p className="hero-description">
-                Explore your numerology profile, discover the traditions behind your birth chart,
-                and ask personalised questions in one intelligent cosmic experience.
+                Generate your personalized Astrology Jyotish Report and consult Jyotishi, your
+                animated Vedic AI Astrologer, in one private cosmic workspace.
               </p>
               <div className="hero-actions">
-                <Button variant="cosmic" size="hero" onClick={() => setEntry("numerology")}>
-                  <Hash />
-                  Get My Free Numerology Report <ArrowUpRight />
+                <Button
+                  variant="cosmic"
+                  size="hero"
+                  onClick={() => scrollToSection("jyotish-report")}
+                >
+                  <Sparkles />
+                  Generate My Report <ArrowUpRight />
                 </Button>
-                <Button variant="celestial" size="hero" onClick={() => setEntry("astrologer")}>
+                <Button variant="celestial" size="hero" onClick={() => openJyotishi()}>
                   <MessageCircle />
-                  Chat With AI Astrologer
+                  Meet Your AI Astrologer
                 </Button>
               </div>
               <p className="hero-caption">
                 <ShieldCheck />
-                Personalised insights. Simple explanations. Your journey, at your pace.
+                Personalised Vedic insights. Strict private account separation. Your journey, at
+                your pace.
               </p>
             </div>
           </div>
           <div className="orbit-caption">The universe within you</div>
         </section>
+
         <div className="site-container trust-strip">
           <span>
             <Orbit />
@@ -282,19 +432,132 @@ function Index() {
             Personalised to your journey
           </span>
           <span>
-            <LockKeyhole />
-            Privacy, by intention
+            <Clock />
+            Private account history
           </span>
           <span>
             <Heart />
             Guidance without fear
           </span>
         </div>
+
+        {/* Login / Sign-Up & Dashboard Bar positioned immediately near the top */}
+        <section id="account" className="account-section account-section-top">
+          <div className="site-container">
+            <div className="account-bar">
+              {user ? (
+                <>
+                  <div className="text-left">
+                    <div className="eyebrow">
+                      <Orbit /> Your Personal Dashboard
+                    </div>
+                    <h2>Welcome back, {user.name.split(" ")[0]}.</h2>
+                    <p>
+                      {resolvedUserData.reports.length} saved report
+                      {resolvedUserData.reports.length === 1 ? "" : "s"} ·{" "}
+                      {resolvedUserData.chats.length} Jyotishi conversation
+                      {resolvedUserData.chats.length === 1 ? "" : "s"}
+                    </p>
+                  </div>
+                  <div className="account-actions account-actions-inline">
+                    <Button
+                      variant="cosmic"
+                      onClick={() => scrollToSection("jyotish-report")}
+                    >
+                      <Sparkles /> Generate My Report
+                    </Button>
+                    <Button variant="celestial" onClick={() => openJyotishi()}>
+                      <MessageCircle /> Consult Jyotishi
+                    </Button>
+                    <Button
+                      variant="nav"
+                      onClick={() => scrollToSection("saved-history")}
+                    >
+                      <Clock /> Saved History
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="text-left">
+                    <div className="eyebrow">
+                      <Orbit /> Your Next Chapter
+                    </div>
+                    <h2>Sign in to save your Jyotish journey.</h2>
+                    <p>
+                      Create an account or log in to auto-save your Astrology Jyotish Reports and
+                      consult Jyotishi privately.
+                    </p>
+                    {inlineNotice && (
+                      <p className="auth-notice mt-3 max-w-xl" role="status">
+                        {inlineNotice}
+                      </p>
+                    )}
+                  </div>
+                  <div className="account-actions account-actions-inline">
+                    <Button
+                      variant="cosmic"
+                      size="hero"
+                      onClick={() => {
+                        pendingJyotishiRef.current = false;
+                        openAuth("signup");
+                      }}
+                    >
+                      Sign up with email <ArrowRight />
+                    </Button>
+                    <Button
+                      variant="celestial"
+                      size="hero"
+                      onClick={() => {
+                        pendingJyotishiRef.current = false;
+                        openAuth("login");
+                      }}
+                    >
+                      Log in <ArrowUpRight />
+                    </Button>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Generate My Report — Astrology Jyotish Report Section */}
+        <JyotishReportSection
+          key={`report-${userKey ?? "guest"}`}
+          isLoggedIn={Boolean(user)}
+          savedBirthDetails={user ? resolvedUserData.birthDetails : null}
+          activeReport={activeReport}
+          onReportGenerated={handleReportGenerated}
+          onDiscussWithJyotishi={() => openJyotishi()}
+          onClearActiveReport={() => setActiveReport(null)}
+          onPromptLogin={() => {
+            pendingJyotishiRef.current = false;
+            openAuth("signup");
+          }}
+        />
+
+        {/* Saved Reports & History — strictly visible ONLY when logged in */}
+        {user && (
+          <SavedHistorySection
+            key={`history-${userKey ?? "guest"}`}
+            userName={user.name}
+            reports={resolvedUserData.reports}
+            chats={resolvedUserData.chats}
+            activeReportId={activeReport?.id ?? null}
+            onOpenReport={handleOpenSavedReport}
+            onDeleteReport={handleDeleteReport}
+            onOpenChat={(chatId) => openJyotishi(chatId)}
+            onDeleteChat={handleDeleteChat}
+            onNewChat={() => openJyotishi(null)}
+          />
+        )}
+
         <section id="free-tools" className="section site-container">
           <div className="section-heading">
             <div className="eyebrow">A little curiosity. A deeper connection.</div>
             <h2>Two paths to knowing yourself.</h2>
-            <p>Start with your numbers. Find a new perspective in the stars.</p>
+            <p>Start with your Jyotish blueprint. Continue your conversation with Jyotishi.</p>
           </div>
           <div className="tools-grid">
             <article className="tool-card">
@@ -302,21 +565,21 @@ function Index() {
                 <div className="tool-icon">
                   <Hash />
                 </div>
-                <span className="free-badge">✦ FREE TO EXPLORE</span>
+                <span className="free-badge">✦ ASTROLOGY REPORT</span>
               </div>
               <span className="number-decoration" aria-hidden="true">
                 7
               </span>
-              <h3>Free Numerology Report</h3>
+              <h3>Astrology Jyotish Report</h3>
               <p>
-                There’s more to your numbers than meets the eye. Discover the patterns that make
-                your journey uniquely yours.
+                Receive a structured Vedic reading grounded in your birth date, approximate time,
+                and place of birth — auto-saved privately when logged in.
               </p>
               <ul>
                 {[
-                  "Your Life Path & Birth Numbers",
-                  "Traditional meanings, simply explained",
-                  "Strengths & thoughtful reflection prompts",
+                  "Janma Rashi, Lagna, Nakshatra & Pada, Tithi / Paksha",
+                  "Graha Sthiti & Current Vimshottari Dasha overview",
+                  "Career, Health, Relationships & Vedic Upaya",
                 ].map((text) => (
                   <li key={text}>
                     <Check />
@@ -324,27 +587,33 @@ function Index() {
                   </li>
                 ))}
               </ul>
-              <Button variant="cosmic" size="hero" onClick={() => setEntry("numerology")}>
-                Generate My Free Report <ArrowRight />
+              <Button
+                variant="cosmic"
+                size="hero"
+                onClick={() => scrollToSection("jyotish-report")}
+              >
+                Generate My Report <ArrowRight />
               </Button>
             </article>
+
             <article className="tool-card cyan-card">
-              <div className="flex items-center justify-between">
-                <div className="tool-icon">
-                  <MessageCircle />
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <JyotishiAvatar size="sm" />
+                  <span className="jyotishi-card-badge">Jyotishi • Vedic AI Astrologer</span>
                 </div>
-                <span className="free-badge">✦ PREVIEW EXPERIENCE</span>
+                <span className="free-badge">✦ LIVE AI CHAT</span>
               </div>
-              <h3>Your AI Astrologer</h3>
+              <h3>Meet Your AI Astrologer</h3>
               <p>
-                A space for your bigger questions. Explore ancient perspectives with a thoughtful,
-                conversational companion.
+                Consult Jyotishi, your warm Vedic AI Astrologer who remembers your saved birth
+                details and Jyotish reports across every conversation.
               </p>
               <ul>
                 {[
-                  "Career, relationships & personal growth",
-                  "Clear explanations of Vedic concepts",
-                  "Live conversations coming in the next phase",
+                  "Remembers your Rashi, Nakshatra & Dasha automatically",
+                  "Private conversation history saved per account",
+                  "Career, relationships, health & thoughtful Upaya",
                 ].map((text) => (
                   <li key={text}>
                     <Check />
@@ -352,12 +621,13 @@ function Index() {
                   </li>
                 ))}
               </ul>
-              <Button variant="celestial" size="hero" onClick={() => setEntry("astrologer")}>
+              <Button variant="celestial" size="hero" onClick={() => openJyotishi()}>
                 Meet Your AI Astrologer <ArrowRight />
               </Button>
             </article>
           </div>
         </section>
+
         <section className="section band">
           <div className="site-container">
             <div className="section-heading">
@@ -370,17 +640,17 @@ function Index() {
                 {
                   icon: Fingerprint,
                   title: "Uniquely your journey",
-                  text: "Personalised numbers and reflection, not one-size-fits-all horoscopes.",
+                  text: "Personalised Vedic reports and reflection, not one-size-fits-all horoscopes.",
                 },
                 {
                   icon: Compass,
                   title: "Wisdom, made simple",
-                  text: "Traditional ideas, explained in language that feels clear and familiar.",
+                  text: "Traditional Jyotish concepts, explained in language that feels clear and familiar.",
                 },
                 {
                   icon: MessageCircle,
                   title: "Space for your questions",
-                  text: "A conversational vision, built around thoughtful exploration, not certainty.",
+                  text: "Consult Jyotishi anytime with your saved chart already in context.",
                 },
                 {
                   icon: Globe2,
@@ -397,6 +667,7 @@ function Index() {
             </div>
           </div>
         </section>
+
         <section id="how-it-works" className="section site-container">
           <div className="section-heading">
             <div className="eyebrow">Your journey, simplified</div>
@@ -408,17 +679,17 @@ function Index() {
               [
                 "01",
                 "Share your birth details",
-                "Start with your name and date of birth. Nothing more than we need.",
+                "Enter your name, date of birth, approximate birth time (or mark unknown), and birthplace.",
               ],
               [
                 "02",
-                "Discover your cosmic profile",
-                "Explore your calculated numerology report. Birth charts are coming next.",
+                "Generate your Jyotish report",
+                "Explore your Rashi, Lagna, Nakshatra, Dasha, life insights, and Vedic remedies.",
               ],
               [
                 "03",
-                "Reflect. Explore. Grow.",
-                "Read the interpretation, consider the questions, and make the journey your own.",
+                "Consult Jyotishi anytime",
+                "Log in to keep your reports saved privately and discuss them with Jyotishi in chat.",
               ],
             ].map(([number, title, text]) => (
               <div className="step" key={number}>
@@ -431,11 +702,12 @@ function Index() {
             ))}
           </div>
         </section>
+
         <section className="section band">
           <div className="site-container preview-layout">
             <div className="preview-copy">
               <div className="eyebrow">
-                <Star />A glimpse of your journey
+                <Star /> A glimpse of your journey
               </div>
               <h2>
                 Small insights.
@@ -443,11 +715,11 @@ function Index() {
                 <span className="text-cosmic">Meaningful discoveries.</span>
               </h2>
               <p>
-                A number can be a starting point. A question can open a new door. Take a look at
-                what exploring with Kundli AI can feel like.
+                A chart can be a starting point. A conversation with Jyotishi can open a new
+                perspective. Take a look at what exploring with Kundli AI feels like.
               </p>
-              <Button variant="celestial" onClick={() => setEntry("numerology")}>
-                Discover your own numbers <ArrowUpRight />
+              <Button variant="celestial" onClick={() => scrollToSection("jyotish-report")}>
+                Generate your own report <ArrowUpRight />
               </Button>
             </div>
             <div className="preview-panel">
@@ -458,7 +730,7 @@ function Index() {
                   onClick={() => setPreview("report")}
                 >
                   <Hash />
-                  Numerology report
+                  Jyotish report
                 </Button>
                 <Button
                   variant="nav"
@@ -466,7 +738,7 @@ function Index() {
                   onClick={() => setPreview("chat")}
                 >
                   <MessageCircle />
-                  AI conversation
+                  Jyotishi chat
                 </Button>
               </div>
               <div className="sample-label">Illustrative example · Not your personal result</div>
@@ -484,20 +756,22 @@ function Index() {
                   </div>
                   <h4>The Seeker. The Expressive Soul.</h4>
                   <p>
-                    In traditional numerology, 7 is associated with curiosity and introspection,
-                    while 3 invites creativity and expression. What happens when your inner wisdom
-                    finds its voice?
+                    Alongside traditional Janma Rashi, Nakshatra, and Vimshottari Dasha guidance,
+                    your Jyotish report blends clear reflection prompts for career, well-being,
+                    relationships, and gentle Upaya.
                   </p>
                 </>
               ) : (
                 <>
-                  <div className="sample-question">What can my chart tell me about my career?</div>
+                  <div className="sample-question">
+                    How should I focus my energy during this Dasha?
+                  </div>
                   <div className="sample-answer">
-                    <Orbit className="size-6" />
+                    <JyotishiAvatar size="sm" className="shrink-0" />
                     <p>
-                      A verified birth chart would be needed to discuss your placements. Even then,
-                      traditional interpretations offer themes for reflection—not a fixed career or
-                      guaranteed outcome. What kinds of work feel most meaningful to you?
+                      Namaste. Looking at your saved chart themes, steady creative discipline and
+                      mindful communication support your growth best. Would you like to explore
+                      career choices or simple daily Upaya next?
                     </p>
                   </div>
                 </>
@@ -505,94 +779,8 @@ function Index() {
             </div>
           </div>
         </section>
-        <section className="section site-container">
-          <div className="privacy-layout">
-            <ShieldCheck strokeWidth={1.3} />
-            <div>
-              <h2>Your universe. Your privacy.</h2>
-              <p>
-                Your name and date of birth stay in this page for your numerology calculation. No
-                saved profiles or conversations yet. Clear methods, honest limitations, and no
-                fear-based predictions—because trust matters more than mystery.
-              </p>
-            </div>
-            <Button variant="celestial" onClick={() => setEntry("privacy")}>
-              Our privacy promise <ArrowUpRight />
-            </Button>
-          </div>
-        </section>
-        <section className="section band">
-          <div className="site-container faq-layout">
-            <div>
-              <div className="eyebrow">Clarity before curiosity</div>
-              <h2>
-                A few questions,
-                <br />
-                written in the stars.
-              </h2>
-              <p>
-                A little more about Kundli AI,
-                <br />
-                and what you can expect.
-              </p>
-            </div>
-            <Accordion type="single" collapsible>
-              {faqs.map(([question, answer], i) => (
-                <AccordionItem key={question} value={`faq-${i}`}>
-                  <AccordionTrigger>{question}</AccordionTrigger>
-                  <AccordionContent className="text-muted-foreground leading-relaxed">
-                    {answer}
-                  </AccordionContent>
-                </AccordionItem>
-              ))}
-            </Accordion>
-          </div>
-        </section>
-        <section id="account" className="account-section">
-          <div className="site-container">
-            <div className="eyebrow justify-center">
-              <Orbit />
-              Your next chapter
-            </div>
-            {user ? (
-              <>
-                <h2>Welcome back, {user.name.split(" ")[0]}.</h2>
-                <p>You're signed in. Your saved reports and conversations are ready when you are.</p>
-                <div className="account-actions">
-                  <Button variant="cosmic" size="hero" onClick={() => setEntry("numerology")}>
-                    Get My Free Numerology Report <ArrowRight />
-                  </Button>
-                  <Button variant="celestial" size="hero" onClick={signOut}>
-                    <LogOut />
-                    Log Out
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <>
-                <h2>Your Cosmic Journey Starts Here.</h2>
-                <p>Create your account to save your reports and continue your conversations.</p>
-                <div className="account-actions">
-                  <Button variant="cosmic" size="hero" onClick={() => openAuth("signup")}>
-                    Sign up with email <ArrowRight />
-                  </Button>
-                  <Button variant="celestial" size="hero" onClick={() => openAuth("signup")}>
-                    <Globe2 />
-                    Continue with Google
-                  </Button>
-                  <Button variant="nav" size="hero" onClick={() => openAuth("login")}>
-                    Sign in with email <ArrowUpRight />
-                  </Button>
-                </div>
-                <p className="mt-4 text-xs">
-                  Accounts are stored securely on this device. Connect Supabase or Firebase to enable
-                  cross-device sync.
-                </p>
-              </>
-            )}
-          </div>
-        </section>
       </main>
+
       <footer className="footer site-container">
         <div className="footer-top">
           <div>
@@ -605,15 +793,17 @@ function Index() {
           <div>
             <h3>Explore</h3>
             <div className="footer-links">
-              <Button variant="nav" onClick={() => setEntry("numerology")}>
-                Free Numerology Report
+              <Button variant="nav" onClick={() => scrollToSection("jyotish-report")}>
+                Generate My Report
               </Button>
-              <Button variant="nav" onClick={() => setEntry("astrologer")}>
-                AI Astrologer
+              <Button variant="nav" onClick={() => openJyotishi()}>
+                Meet Jyotishi
               </Button>
-              <Button variant="nav" onClick={() => setEntry("birth-chart")}>
-                Birth Chart
-              </Button>
+              {user && (
+                <Button variant="nav" onClick={() => scrollToSection("saved-history")}>
+                  Saved History
+                </Button>
+              )}
               <Button variant="nav" onClick={() => navigate("How It Works")}>
                 How It Works
               </Button>
@@ -626,7 +816,6 @@ function Index() {
                 [
                   ["About", "about"],
                   ["Contact", "contact"],
-                  ["Privacy Policy", "privacy"],
                   ["Terms of Service", "terms"],
                 ] as const
               ).map(([label, action]) => (
@@ -645,13 +834,38 @@ function Index() {
           </span>
         </div>
       </footer>
+
       <KundliEntry entry={entry} onChange={setEntry} />
+
       <AuthDialog
         open={authOpen}
         mode={authMode}
-        onOpenChange={setAuthOpen}
+        onOpenChange={(open) => {
+          setAuthOpen(open);
+          if (!open && !user) {
+            setAuthNotice("");
+          }
+        }}
         onModeChange={setAuthMode}
+        {...(authNotice ? { notice: authNotice } : {})}
+        onAuthSuccess={handleAuthSuccess}
       />
+
+      {user && (
+        <JyotishiChatDialog
+          key={`chat-${userKey ?? "guest"}`}
+          open={chatOpen}
+          onOpenChange={setChatOpen}
+          userName={user.name}
+          birthDetails={resolvedUserData.birthDetails}
+          reports={resolvedUserData.reports}
+          chats={resolvedUserData.chats}
+          activeChatId={activeChatId}
+          onSelectChat={setActiveChatId}
+          onUpsertChat={handleUpsertChat}
+          onDeleteChat={handleDeleteChat}
+        />
+      )}
     </div>
   );
 }

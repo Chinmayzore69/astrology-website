@@ -26,6 +26,10 @@ interface AuthDialogProps {
   onOpenChange: (open: boolean) => void;
   /** Switch between login and signup (e.g. from the toggle tab). */
   onModeChange: (mode: AuthMode) => void;
+  /** Optional friendly notice shown above the tabs (e.g. login required for Jyotishi). */
+  notice?: string;
+  /** Called immediately after a user signs up or logs in successfully. */
+  onAuthSuccess?: () => void;
 }
 
 /**
@@ -39,7 +43,14 @@ interface AuthDialogProps {
  * - "Continue with Google" is wired to the auth service's Google placeholder
  *   so it can be swapped for a real OAuth call without touching the UI.
  */
-export function AuthDialog({ open, mode, onOpenChange, onModeChange }: AuthDialogProps) {
+export function AuthDialog({
+  open,
+  mode,
+  onOpenChange,
+  onModeChange,
+  notice,
+  onAuthSuccess,
+}: AuthDialogProps) {
   const { signIn, signUp, signInWithGoogle } = useAuth();
   const returnFocus = useRef<HTMLElement | null>(null);
 
@@ -100,8 +111,11 @@ export function AuthDialog({ open, mode, onOpenChange, onModeChange }: AuthDialo
     try {
       await signUp(name, signupEmail, signupPassword, remember);
       close();
+      onAuthSuccess?.();
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+      setServerError(
+        err instanceof Error ? err.message : "Something went wrong. Please try again.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -124,8 +138,11 @@ export function AuthDialog({ open, mode, onOpenChange, onModeChange }: AuthDialo
     try {
       await signIn(identifier, loginPassword, remember);
       close();
+      onAuthSuccess?.();
     } catch (err) {
-      setServerError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
+      setServerError(
+        err instanceof Error ? err.message : "Something went wrong. Please try again.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -234,6 +251,13 @@ export function AuthDialog({ open, mode, onOpenChange, onModeChange }: AuthDialo
                 Create Account
               </button>
             </div>
+
+            {/* Contextual notice (e.g. consulting Jyotishi requires login) */}
+            {notice && (
+              <p className="auth-notice" role="status">
+                {notice}
+              </p>
+            )}
 
             {/* Server/global error */}
             {serverError && (
