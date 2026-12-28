@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
-const MODEL_NAME = "gemini-2.5-flash";
+const MODEL_CANDIDATES = ["gemini-3.5-flash-lite", "gemini-helium"] as const;
 
 const birthDetailsSchema = z.object({
   fullName: z.string().trim().min(2).max(120),
@@ -24,11 +24,43 @@ const askJyotishiSchema = z.object({
   message: z.string().trim().min(1).max(2000),
 });
 
-function formatGeminiError(error: unknown): Error {
-  const errObj = error as { status?: number; message?: string } | null;
+function extractErrorMessage(error: unknown): string {
+  if (error instanceof Error && error.message.trim()) {
+    return error.message.trim();
+  }
+  if (typeof error === "object" && error !== null) {
+    const maybe = error as { message?: unknown; error?: { message?: unknown } };
+    if (typeof maybe.error?.message === "string" && maybe.error.message.trim()) {
+      return maybe.error.message.trim();
+    }
+    if (typeof maybe.message === "string" && maybe.message.trim()) {
+      return maybe.message.trim();
+    }
+  }
+  return String(error ?? "Unknown error");
+}
+
+function isModelUnavailableError(error: unknown): boolean {
+  const errObj = error as { status?: number } | null;
   const status = typeof errObj?.status === "number" ? errObj.status : undefined;
-  const msg = error instanceof Error ? error.message : String(error ?? "");
-  const lower = msg.toLowerCase();
+  const lower = extractErrorMessage(error).toLowerCase();
+  return (
+    status === 404 ||
+    lower.includes("not_found") ||
+    lower.includes("not found") ||
+    lower.includes("no longer available")
+  );
+}
+
+function formatGeminiError(error: unknown, modelName: string): Error {
+  const errObj = error as { status?: number } | null;
+  const status = typeof errObj?.status === "number" ? errObj.status : undefined;
+  const rawMessage = extractErrorMessage(error);
+  const lower = rawMessage.toLowerCase();
+  const detail =
+    status !== undefined && !rawMessage.includes(String(status))
+      ? `HTTP ${status}: ${rawMessage}`
+      : rawMessage;
 
   if (
     status === 403 ||
@@ -37,22 +69,46 @@ function formatGeminiError(error: unknown): Error {
     lower.includes("api key not valid")
   ) {
     return new Error(
-      "The server Gemini API key appears invalid or lacks permission. Please verify GEMINI_API_KEY in Settings > Secrets.",
+      `Gemini API error (${modelName}): ${detail} — Please verify GEMINI_API_KEY in Settings > Secrets.`,
     );
   }
   if (status === 429 || lower.includes("resource_exhausted") || lower.includes("quota")) {
     return new Error(
-      "Jyotishi is receiving too many requests right now. Please pause for a moment and try again.",
+      `Gemini API quota error (${modelName}): ${detail} — Please pause a moment or check your API key quota in Settings > Secrets.`,
     );
   }
-  if (status === 404 || lower.includes("not_found")) {
-    return new Error(
-      `The configured Gemini model (${MODEL_NAME}) could not be reached. Please try again shortly.`,
-    );
+  return new Error(`Gemini API error (${modelName}): ${detail}`);
+}
+
+type InteractionParams = Parameters<
+  Awaited<ReturnType<typeof getGeminiClient>>["interactions"]["create"]
+>[0];
+
+async function createInteractionWithFallback(
+  ai: Awaited<ReturnType<typeof getGeminiClient>>,
+  params: Omit<InteractionParams, "model">,
+) {
+  let lastError: unknown = null;
+  let lastModel: string = MODEL_CANDIDATES[0];
+
+  for (const [i, model] of MODEL_CANDIDATES.entries()) {
+    lastModel = model;
+    try {
+      return await ai.interactions.create({
+        ...params,
+        model,
+      });
+    } catch (error) {
+      lastError = error;
+      const hasNext = i < MODEL_CANDIDATES.length - 1;
+      if (hasNext && isModelUnavailableError(error)) {
+        continue;
+      }
+      throw formatGeminiError(error, model);
+    }
   }
-  return new Error(
-    "Jyotishi could not complete this reading right now. Please wait a moment and try again.",
-  );
+
+  throw formatGeminiError(lastError, lastModel);
 }
 
 async function getGeminiClient() {
@@ -168,25 +224,17 @@ export const generateJyotishReportFn = createServerFn({ method: "POST" })
       `- Place of Birth: ${data.placeOfBirth}`,
     ].join("\n");
 
-    try {
-      const interaction = await ai.interactions.create({
-        model: MODEL_NAME,
-        system_instruction: buildReportSystemInstruction(today),
-        input: userPrompt,
-        store: false,
-      });
+    const interaction = await createInteractionWithFallback(ai, {
+      system_instruction: buildReportSystemInstruction(today),
+      input: userPrompt,
+      store: false,
+    });
 
-      const reportText = interaction.output_text?.trim();
-      if (!reportText) {
-        throw new Error("The reading returned empty content. Please try again.");
-      }
-      return { reportText };
-    } catch (error) {
-      if (error instanceof Error && error.message.includes("returned empty content")) {
-        throw error;
-      }
-      throw formatGeminiError(error);
+    const reportText = "output_text" in interaction ? interaction.output_text?.trim() : undefined;
+    if (!reportText) {
+      throw new Error("The reading returned empty content. Please try again.");
     }
+    return { reportText };
   });
 
 export const askJyotishiFn = createServerFn({ method: "POST" })
@@ -223,23 +271,15 @@ export const askJyotishiFn = createServerFn({ method: "POST" })
       content: [{ type: "text" as const, text: data.message }],
     });
 
-    try {
-      const interaction = await ai.interactions.create({
-        model: MODEL_NAME,
-        system_instruction: systemInstruction,
-        input: steps,
-        store: false,
-      });
+    const interaction = await createInteractionWithFallback(ai, {
+      system_instruction: systemInstruction,
+      input: steps,
+      store: false,
+    });
 
-      const reply = interaction.output_text?.trim();
-      if (!reply) {
-        throw new Error("Jyotishi returned an empty reply. Please try asking again.");
-      }
-      return { reply };
-    } catch (error) {
-      if (error instanceof Error && error.message.includes("empty reply")) {
-        throw error;
-      }
-      throw formatGeminiError(error);
+    const reply = "output_text" in interaction ? interaction.output_text?.trim() : undefined;
+    if (!reply) {
+      throw new Error("Jyotishi returned an empty reply. Please try asking again.");
     }
+    return { reply };
   });
