@@ -40,7 +40,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
 
-    if (!supabase) {
+    if (!isSupabaseConfigured) {
       setUser(null);
       setLoading(false);
       return;

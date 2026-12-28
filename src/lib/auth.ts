@@ -33,7 +33,7 @@ export function mapSupabaseUser(user: User): AuthUser {
 }
 
 function requireSupabase() {
-  if (!isSupabaseConfigured || !supabase) {
+  if (!isSupabaseConfigured) {
     throw new Error(
       "Supabase authentication is not configured yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment.",
     );
@@ -42,7 +42,7 @@ function requireSupabase() {
 }
 
 export async function getCurrentAuthUser(): Promise<AuthUser | null> {
-  if (!supabase) return null;
+  if (!isSupabaseConfigured) return null;
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) return null;
   return mapSupabaseUser(data.user);
@@ -122,7 +122,7 @@ export async function requestPasswordReset(email: string): Promise<void> {
 }
 
 export async function signOut(): Promise<void> {
-  if (!supabase) return;
+  if (!isSupabaseConfigured) return;
   const { error } = await supabase.auth.signOut();
   if (error) {
     throw new Error(error.message || "Could not sign out right now.");

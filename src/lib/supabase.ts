@@ -1,20 +1,24 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const supabaseUrl = (import.meta.env["VITE_SUPABASE_URL"] as string | undefined)?.trim() ?? "";
-const supabaseAnonKey =
-  (import.meta.env["VITE_SUPABASE_ANON_KEY"] as string | undefined)?.trim() ?? "";
+const FALLBACK_SUPABASE_URL = "https://supabase.co";
+const FALLBACK_SUPABASE_ANON_KEY = "public-anon-key-not-configured";
 
-export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
+const rawSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL ?? "").trim();
+const rawSupabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? "").trim();
 
-export const supabase: SupabaseClient | null = isSupabaseConfigured
-  ? createClient(supabaseUrl, supabaseAnonKey, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-      },
-    })
-  : null;
+export const isSupabaseConfigured = Boolean(rawSupabaseUrl && rawSupabaseAnonKey);
+
+const supabaseUrl = rawSupabaseUrl || FALLBACK_SUPABASE_URL;
+const supabaseAnonKey = rawSupabaseAnonKey || FALLBACK_SUPABASE_ANON_KEY;
+const isBrowser = typeof window !== "undefined";
+
+export const supabase: SupabaseClient = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: {
+    persistSession: isBrowser,
+    autoRefreshToken: isBrowser,
+    detectSessionInUrl: isBrowser,
+  },
+});
 
 export interface SupabaseReportRow {
   id: string;
@@ -37,7 +41,7 @@ export interface SupabaseChatMessageRow {
 }
 
 function requireSupabase(): SupabaseClient {
-  if (!supabase) {
+  if (!isSupabaseConfigured) {
     throw new Error(
       "Supabase is not configured yet. Please add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to your environment.",
     );
