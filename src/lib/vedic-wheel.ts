@@ -28,3 +28,10 @@ export function isSpinRingPoint(radiusNorm: number, threshold = SPIN_RING_THRESH
 export function clampSpinSpeed(speed: number, limit = 220) {
   return Math.max(-limit, Math.min(limit, speed));
 }
+
+export const MAX_WHEEL_DPR = 1.5;
+
+export function capDevicePixelRatio(rawDpr: number | undefined, maxDpr = MAX_WHEEL_DPR) {
+  const safe = typeof rawDpr === "number" && Number.isFinite(rawDpr) && rawDpr > 0 ? rawDpr : 1;
+  return Math.min(safe, maxDpr);
+}

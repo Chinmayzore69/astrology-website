@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { angularDelta, clampSpinSpeed, isSpinRingPoint, rashis } from "@/lib/vedic-wheel";
+import {
+  angularDelta,
+  capDevicePixelRatio,
+  clampSpinSpeed,
+  isSpinRingPoint,
+  rashis,
+} from "@/lib/vedic-wheel";
 
 describe("Vedic wheel", () => {
   it("includes all twelve Hindu zodiac signs with distinct symbols", () => {
@@ -37,5 +43,12 @@ describe("Vedic wheel", () => {
     expect(clampSpinSpeed(400)).toBe(220);
     expect(clampSpinSpeed(-400)).toBe(-220);
     expect(clampSpinSpeed(-45)).toBe(-45);
+  });
+  it("caps devicePixelRatio to 1.5 for smooth rendering on high-DPI and low-end GPUs", () => {
+    expect(capDevicePixelRatio(3)).toBe(1.5);
+    expect(capDevicePixelRatio(2)).toBe(1.5);
+    expect(capDevicePixelRatio(1)).toBe(1);
+    expect(capDevicePixelRatio(0)).toBe(1);
+    expect(capDevicePixelRatio(undefined)).toBe(1);
   });
 });

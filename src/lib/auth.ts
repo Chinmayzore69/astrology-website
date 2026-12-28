@@ -41,11 +41,28 @@ function requireSupabase() {
   return supabase;
 }
 
+const AUTH_CHECK_TIMEOUT_MS = 6000;
+
 export async function getCurrentAuthUser(): Promise<AuthUser | null> {
   if (!isSupabaseConfigured) return null;
-  const { data, error } = await supabase.auth.getUser();
-  if (error || !data.user) return null;
-  return mapSupabaseUser(data.user);
+  try {
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !sessionData.session) return null;
+
+    const result = await Promise.race([
+      supabase.auth.getUser(),
+      new Promise<null>((resolve) => {
+        setTimeout(() => resolve(null), AUTH_CHECK_TIMEOUT_MS);
+      }),
+    ]);
+
+    if (result && !result.error && result.data.user) {
+      return mapSupabaseUser(result.data.user);
+    }
+    return mapSupabaseUser(sessionData.session.user);
+  } catch {
+    return null;
+  }
 }
 
 export async function signUp(

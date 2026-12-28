@@ -12,11 +12,60 @@ const supabaseUrl = rawSupabaseUrl || FALLBACK_SUPABASE_URL;
 const supabaseAnonKey = rawSupabaseAnonKey || FALLBACK_SUPABASE_ANON_KEY;
 const isBrowser = typeof window !== "undefined";
 
+// In-memory fallback storage prevents SecurityError/QuotaExceededError in strict privacy modes.
+function createSafeAuthStorage() {
+  const memory = new Map<string, string>();
+  const getLocal = (): Storage | null => {
+    try {
+      return typeof window !== "undefined" ? window.localStorage : null;
+    } catch {
+      return null;
+    }
+  };
+  return {
+    getItem(key: string): string | null {
+      try {
+        const store = getLocal();
+        if (store) return store.getItem(key);
+      } catch {
+        // Fall through to memory store.
+      }
+      return memory.get(key) ?? null;
+    },
+    setItem(key: string, value: string): void {
+      try {
+        const store = getLocal();
+        if (store) {
+          store.setItem(key, value);
+          return;
+        }
+      } catch {
+        // Fall through to memory store.
+      }
+      memory.set(key, value);
+    },
+    removeItem(key: string): void {
+      try {
+        const store = getLocal();
+        if (store) {
+          store.removeItem(key);
+          return;
+        }
+      } catch {
+        // Fall through to memory store.
+      }
+      memory.delete(key);
+    },
+  };
+}
+
 export const supabase: SupabaseClient = createClient(supabaseUrl, supabaseAnonKey, {
   auth: {
+    flowType: "pkce",
     persistSession: isBrowser,
     autoRefreshToken: isBrowser,
     detectSessionInUrl: isBrowser,
+    storage: createSafeAuthStorage(),
   },
 });
 
