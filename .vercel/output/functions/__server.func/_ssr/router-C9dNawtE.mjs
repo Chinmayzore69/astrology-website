@@ -1,10 +1,10 @@
 import { o as __toESM } from "../_runtime.mjs";
 import { _ as createFileRoute, b as useRouter, d as Scripts, f as HeadContent, g as lazyRouteComponent, h as Outlet, m as createRouter, v as createRootRouteWithContext, y as Link } from "../_libs/@tanstack/react-router+[...].mjs";
 import { g as require_react, h as require_jsx_runtime } from "../_libs/@radix-ui/react-checkbox+[...].mjs";
-import { t as AuthProvider } from "./AuthContext-DeKwD5T0.mjs";
+import { t as AuthProvider } from "./AuthContext-KNSinhJk.mjs";
 import { t as QueryClientProvider } from "../_libs/tanstack__react-query.mjs";
 import { t as QueryClient } from "../_libs/tanstack__query-core.mjs";
-//#region node_modules/.nitro/vite/services/ssr/assets/router-BwDM4VGW.js
+//#region node_modules/.nitro/vite/services/ssr/assets/router-C9dNawtE.js
 var import_react = /* @__PURE__ */ __toESM(require_react());
 var import_jsx_runtime = require_jsx_runtime();
 var styles_default = "/assets/styles-Bd9Ugl2k.css";
@@ -180,7 +180,7 @@ function RootComponent() {
 		children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(AuthProvider, { children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Outlet, {}) })
 	});
 }
-var $$splitComponentImporter = () => import("./routes-BLHjnPAH.mjs");
+var $$splitComponentImporter = () => import("./routes-DcbAsiar.mjs");
 var rootRouteChildren = { IndexRoute: createFileRoute("/")({
 	head: () => ({ meta: [
 		{ title: "Kundli AI — Discover yourself through Vedic stars and wisdom" },

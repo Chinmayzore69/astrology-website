@@ -4,7 +4,7 @@ import { t as PostgrestClient } from "../_libs/supabase__postgrest-js.mjs";
 import { t as RealtimeClient } from "../_libs/supabase__realtime-js.mjs";
 import { t as StorageClient } from "../_libs/@supabase/storage-js+[...].mjs";
 import { t as AuthClient } from "../_libs/supabase__auth-js+tslib.mjs";
-//#region node_modules/.nitro/vite/services/ssr/assets/AuthContext-DeKwD5T0.js
+//#region node_modules/.nitro/vite/services/ssr/assets/AuthContext-KNSinhJk.js
 var import_react = /* @__PURE__ */ __toESM$1(require_react());
 var import_jsx_runtime = require_jsx_runtime();
 var __create = Object.create;
@@ -1961,9 +1961,9 @@ function shouldShowDeprecationWarning() {
 if (shouldShowDeprecationWarning()) console.warn("⚠️  Node.js 20 and below are deprecated and will no longer be supported in future versions of @supabase/supabase-js. Please upgrade to Node.js 22 or later. For more information, visit: https://github.com/orgs/supabase/discussions/45715");
 var rawSupabaseUrl = "https://supabase.co".trim();
 var rawSupabaseAnonKey = "sb_publishable_1KcDWqOvLx855O8tnnLV3Q_lh70qWFB".trim();
-var isSupabaseConfigured = Boolean(rawSupabaseAnonKey);
 var supabaseUrl = rawSupabaseUrl;
 var supabaseAnonKey = rawSupabaseAnonKey;
+var isSupabaseConfigured = Boolean(supabaseAnonKey);
 var isBrowser = typeof window !== "undefined";
 function createSafeAuthStorage() {
 	const memory = /* @__PURE__ */ new Map();

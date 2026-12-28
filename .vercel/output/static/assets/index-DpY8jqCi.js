@@ -45783,9 +45783,9 @@ if (shouldShowDeprecationWarning()) console.warn("⚠️  Node.js 20 and below a
 //#region src/lib/supabase.ts
 var rawSupabaseUrl = "https://supabase.co".trim();
 var rawSupabaseAnonKey = "sb_publishable_1KcDWqOvLx855O8tnnLV3Q_lh70qWFB".trim();
-var isSupabaseConfigured = Boolean(rawSupabaseAnonKey);
 var supabaseUrl = rawSupabaseUrl;
 var supabaseAnonKey = rawSupabaseAnonKey;
+var isSupabaseConfigured = Boolean(supabaseAnonKey);
 var isBrowser = typeof window !== "undefined";
 function createSafeAuthStorage() {
 	const memory = /* @__PURE__ */ new Map();
@@ -46259,7 +46259,7 @@ var __vitePreload = function preload(baseModule, deps, importerUrl) {
 };
 //#endregion
 //#region src/routes/index.tsx
-var $$splitComponentImporter = () => __vitePreload(() => import("./routes-BB2M_47F.js"), []);
+var $$splitComponentImporter = () => __vitePreload(() => import("./routes-HpaWUzBg.js"), []);
 //#endregion
 //#region src/routeTree.gen.ts
 var rootRouteChildren = { IndexRoute: createFileRoute("/")({

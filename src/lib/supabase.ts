@@ -1,15 +1,15 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-const FALLBACK_SUPABASE_URL = "https://supabase.co";
-const FALLBACK_SUPABASE_ANON_KEY = "public-anon-key-not-configured";
+const FALLBACK_SUPABASE_URL = "https://iitetatytwdjgocowadk.supabase.co";
+const FALLBACK_SUPABASE_ANON_KEY = "sb_publishable_1KcDWqOvLx855O8tnnLV3Q_lh70qWFB";
 
 const rawSupabaseUrl = (import.meta.env.VITE_SUPABASE_URL ?? "").trim();
 const rawSupabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? "").trim();
 
-export const isSupabaseConfigured = Boolean(rawSupabaseUrl && rawSupabaseAnonKey);
-
 const supabaseUrl = rawSupabaseUrl || FALLBACK_SUPABASE_URL;
 const supabaseAnonKey = rawSupabaseAnonKey || FALLBACK_SUPABASE_ANON_KEY;
+
+export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 const isBrowser = typeof window !== "undefined";
 
 // In-memory fallback storage prevents SecurityError/QuotaExceededError in strict privacy modes.
